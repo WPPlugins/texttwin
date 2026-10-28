@@ -1,0 +1,48 @@
+<?php
+/**
+ * Plugin Name:       TextTwin: llms.txt Generator and Plain Text Pages for AI SEO
+ * Description:       Gives every page a plain text twin that AI tools can read, plus llms.txt and llms-full.txt. Updates on its own when content changes.
+ * Version:           1.0.0
+ * Requires at least: 6.0
+ * Requires PHP:      7.2
+ * Author:            Usman
+ * Author URI:        https://usmaaan.com/
+ * License:           GPLv2 or later
+ * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
+ * Text Domain:       texttwin
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+if ( defined( 'TEXTTWIN_VERSION' ) ) {
+	return;
+}
+
+define( 'TEXTTWIN_VERSION', '1.0.0' );
+define( 'TEXTTWIN_FILE', __FILE__ );
+define( 'TEXTTWIN_DIR', __DIR__ );
+
+require_once TEXTTWIN_DIR . '/includes/class-texttwin-settings.php';
+require_once TEXTTWIN_DIR . '/includes/class-texttwin-converter.php';
+require_once TEXTTWIN_DIR . '/includes/class-texttwin-builder.php';
+require_once TEXTTWIN_DIR . '/includes/class-texttwin-server.php';
+
+add_action( 'init', array( 'TextTwin_Settings', 'register' ) );
+TextTwin_Builder::init_hooks();
+TextTwin_Server::init();
+
+if ( is_admin() ) {
+	require_once TEXTTWIN_DIR . '/includes/class-texttwin-conflicts.php';
+	require_once TEXTTWIN_DIR . '/includes/class-texttwin-admin.php';
+	TextTwin_Admin::init();
+}
+
+if ( defined( 'WP_CLI' ) && WP_CLI ) {
+	require_once TEXTTWIN_DIR . '/includes/class-texttwin-cli.php';
+	WP_CLI::add_command( 'texttwin', 'TextTwin_CLI' );
+}
+
+register_activation_hook( __FILE__, array( 'TextTwin_Settings', 'activate' ) );
+register_deactivation_hook( __FILE__, array( 'TextTwin_Builder', 'flush' ) );

@@ -1,0 +1,210 @@
+<?php
+/**
+ * Settings page, per-item box, setup check and notices.
+ *
+ * @package AI_Text_Files
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class TextTwin_Admin {
+
+	const PAGE  = 'texttwin';
+	const GROUP = 'texttwin';
+
+	public static function init() {
+		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
+		add_action( 'add_meta_boxes', array( __CLASS__, 'add_box' ) );
+		add_action( 'save_post', array( __CLASS__, 'save_box' ), 20, 2 );
+		add_action( 'admin_notices', array( __CLASS__, 'notices' ) );
+		add_filter( 'plugin_action_links_' . plugin_basename( TEXTTWIN_FILE ), array( __CLASS__, 'action_links' ) );
+		add_filter( 'plugin_row_meta', array( __CLASS__, 'row_meta' ), 10, 2 );
+	}
+
+	public static function menu() {
+		add_options_page( __( 'TextTwin', 'texttwin' ), __( 'TextTwin', 'texttwin' ), 'manage_options', self::PAGE, array( __CLASS__, 'render' ) );
+	}
+
+	public static function action_links( $links ) {
+		array_unshift( $links, '<a href="' . esc_url( admin_url( 'options-general.php?page=' . self::PAGE ) ) . '">' . esc_html__( 'Settings', 'texttwin' ) . '</a>' );
+		return $links;
+	}
+
+	public static function page_url( $args = array() ) {
+		return add_query_arg( $args, admin_url( 'options-general.php?page=' . self::PAGE ) );
+	}
+
+	/* ------------------------------------------------------------------
+	 * Notices
+	 * ---------------------------------------------------------------- */
+
+	/**
+	 * Every clash on this plugin's settings page; only the ones that break or
+	 * compete with it on the Plugins screen and the Dashboard, so it never nags.
+	 */
+	/**
+	 * Clash alerts, kept to the places the review guidelines allow: always on this
+	 * plugin's settings page, and once on the Plugins screen right after activation.
+	 */
+	public static function notices() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( ! $screen ) {
+			return;
+		}
+		$ours = ( 'settings_page_' . self::PAGE === $screen->id );
+		$just = ( 'plugins' === $screen->id && get_transient( 'texttwin_activated' ) );
+		if ( ! $ours && ! $just ) {
+			return;
+		}
+		if ( $just ) {
+			delete_transient( 'texttwin_activated' );
+		}
+		$classes = array(
+			'block' => 'notice-error',
+			'warn'  => 'notice-warning',
+			'info'  => 'notice-info',
+		);
+		foreach ( TextTwin_Conflicts::find( $ours ) as $item ) {
+			echo '<div class="notice is-dismissible ' . esc_attr( $classes[ $item['level'] ] ) . ' texttwin-conflict"><p><strong>' . esc_html__( 'TextTwin:', 'texttwin' ) . '</strong> ' . esc_html( $item['message'] );
+			if ( '' !== $item['url'] ) {
+				echo ' <a href="' . esc_url( $item['url'] ) . '">' . esc_html( $item['label'] ) . '</a>';
+			}
+			echo '</p></div>';
+		}
+	}
+
+	/** A quiet line under TextTwin on the Plugins screen when something clashes, instead of a site-wide banner. */
+	public static function row_meta( $links, $file ) {
+		if ( plugin_basename( TEXTTWIN_FILE ) !== $file || ! current_user_can( 'manage_options' ) ) {
+			return $links;
+		}
+		$count = count( TextTwin_Conflicts::find( false ) );
+		if ( $count ) {
+			/* translators: %d: number of clashes */
+			$links[] = '<a href="' . esc_url( self::page_url() ) . '" style="color:#b32d2e">' . esc_html( sprintf( _n( '%d clash found: see settings', '%d clashes found: see settings', $count, 'texttwin' ), $count ) ) . '</a>';
+		}
+		return $links;
+	}
+
+	/* ------------------------------------------------------------------
+	 * One checkbox on the edit screen of included content
+	 * ---------------------------------------------------------------- */
+
+	public static function add_box( $post_type ) {
+		$s = TextTwin_Settings::get();
+		if ( $s['enabled'] && in_array( $post_type, $s['post_types'], true ) ) {
+			add_meta_box( 'texttwin_box', __( 'TextTwin', 'texttwin' ), array( __CLASS__, 'render_box' ), $post_type, 'side', 'low' );
+		}
+	}
+
+	public static function render_box( $post ) {
+		wp_nonce_field( 'texttwin_box_' . $post->ID, 'texttwin_box_nonce' );
+		$checked = '1' === (string) get_post_meta( $post->ID, TextTwin_Builder::EXCLUDE_KEY, true );
+		echo '<label><input type="checkbox" name="texttwin_exclude" value="1" ' . checked( $checked, true, false ) . ' /> ' . esc_html__( 'Leave this out of the AI text files', 'texttwin' ) . '</label>';
+	}
+
+	public static function save_box( $post_id, $post ) {
+		if ( ! isset( $_POST['texttwin_box_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['texttwin_box_nonce'] ) ), 'texttwin_box_' . $post_id ) ) {
+			return;
+		}
+		if ( ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) || wp_is_post_revision( $post_id ) || ! current_user_can( 'edit_post', $post_id ) ) {
+			return;
+		}
+		if ( ! empty( $_POST['texttwin_exclude'] ) ) {
+			update_post_meta( $post_id, TextTwin_Builder::EXCLUDE_KEY, '1' );
+		} else {
+			delete_post_meta( $post_id, TextTwin_Builder::EXCLUDE_KEY );
+		}
+		TextTwin_Builder::flush();
+	}
+
+	/* ------------------------------------------------------------------
+	 * Settings page
+	 * ---------------------------------------------------------------- */
+
+	/** Page builder parts, templates and other internal types that are never real content. */
+	public static function is_internal_type( $name ) {
+		$internal = array( 'attachment', 'elementor_library', 'e-floating-buttons', 'e-landing-page-template', 'wp_block', 'wp_template', 'wp_template_part', 'wp_navigation', 'wp_global_styles', 'wp_font_family', 'wp_font_face' );
+		if ( in_array( $name, $internal, true ) ) {
+			return true;
+		}
+		return (bool) preg_match( '/^(?:elementor_|e-floating|fl-builder|et_pb_|ct_template|brizy|bricks_|oxy_|tb_|jet-|ae_global|kadence_|blocksy_|astra-|generate_element|uagb|spectra|wpcode)|template|layout|library|popup|snippet|floating/i', $name );
+	}
+
+	/** Content types worth offering: public, not builder internals, plus anything already chosen. */
+	public static function content_types( array $chosen ) {
+		$types = array();
+		foreach ( get_post_types( array( 'public' => true ), 'objects' ) as $type ) {
+			if ( ! self::is_internal_type( $type->name ) || in_array( $type->name, $chosen, true ) ) {
+				$types[] = $type;
+			}
+		}
+		return $types;
+	}
+
+	public static function render() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$s     = TextTwin_Settings::get();
+		$saved = TextTwin_Settings::raw();
+		$name  = TextTwin_Settings::OPTION;
+		$data  = get_transient( TextTwin_Builder::CACHE );
+		$on    = isset( $saved['enabled'] ) ? ! empty( $saved['enabled'] ) : true;
+		$links = array(
+			home_url( '/llms.txt' ),
+			home_url( '/llms-full.txt' ),
+		);
+		?>
+		<div class="wrap">
+			<h1><?php esc_html_e( 'TextTwin', 'texttwin' ); ?></h1>
+			<hr class="wp-header-end">
+			<p><?php esc_html_e( 'Makes plain text copies of your content that AI tools can read easily. The files update on their own whenever you edit content.', 'texttwin' ); ?></p>
+
+			<form method="post" action="options.php">
+				<?php settings_fields( self::GROUP ); ?>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Turn On', 'texttwin' ); ?></th>
+						<td><label><input type="checkbox" name="<?php echo esc_attr( $name ); ?>[enabled]" value="1" <?php checked( $on ); ?> /> <?php esc_html_e( 'Create the AI text files', 'texttwin' ); ?></label></td>
+					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'What To Include', 'texttwin' ); ?></th>
+						<td>
+							<?php foreach ( self::content_types( $s['post_types'] ) as $type ) : ?>
+								<label style="display:block;margin-bottom:4px"><input type="checkbox" name="<?php echo esc_attr( $name ); ?>[post_types][]" value="<?php echo esc_attr( $type->name ); ?>" <?php checked( in_array( $type->name, $s['post_types'], true ) ); ?> /> <?php echo esc_html( $type->labels->name ); ?></label>
+							<?php endforeach; ?>
+							<p class="description"><?php esc_html_e( 'Only published content is used. To leave out one page, tick the box on its edit screen.', 'texttwin' ); ?></p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="texttwin_summary"><?php esc_html_e( 'Site Description', 'texttwin' ); ?></label></th>
+						<td><input id="texttwin_summary" type="text" class="large-text" name="<?php echo esc_attr( $name ); ?>[summary]" value="<?php echo esc_attr( isset( $saved['summary'] ) ? (string) $saved['summary'] : '' ); ?>" placeholder="<?php echo esc_attr( $s['summary'] ); ?>" />
+						<p class="description"><?php esc_html_e( 'One sentence about your site for AI tools. Leave it empty to use your tagline.', 'texttwin' ); ?></p></td>
+					</tr>
+				</table>
+				<?php submit_button(); ?>
+			</form>
+
+			<?php if ( $s['enabled'] ) : ?>
+				<h2><?php esc_html_e( 'Your Files', 'texttwin' ); ?></h2>
+				<p>
+					<?php foreach ( $links as $link ) : ?>
+						<a href="<?php echo esc_url( $link ); ?>" target="_blank" rel="noopener"><?php echo esc_html( $link ); ?></a><br />
+					<?php endforeach; ?>
+					<?php
+					if ( is_array( $data ) && isset( $data['count'] ) ) {
+						echo esc_html( sprintf( /* translators: %d: number of items */ _n( '%d item included.', '%d items included.', (int) $data['count'], 'texttwin' ), (int) $data['count'] ) );
+					}
+					?>
+				</p>
+			<?php endif; ?>
+		</div>
+		<?php
+	}
+}

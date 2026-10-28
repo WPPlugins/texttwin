@@ -1,0 +1,27 @@
+<?php
+/**
+ * Removes everything the plugin stored when it is deleted from the Plugins screen.
+ *
+ * @package AI_Text_Files
+ */
+
+if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
+	exit;
+}
+
+function texttwin_uninstall_site() {
+	delete_option( 'texttwin_settings' );
+	delete_transient( 'texttwin_cache' );
+	delete_transient( 'texttwin_activated' );
+	delete_post_meta_by_key( '_texttwin_exclude' );
+}
+
+if ( is_multisite() ) {
+	foreach ( get_sites( array( 'fields' => 'ids', 'number' => 0 ) ) as $texttwin_site_id ) {
+		switch_to_blog( $texttwin_site_id );
+		texttwin_uninstall_site();
+		restore_current_blog();
+	}
+} else {
+	texttwin_uninstall_site();
+}
