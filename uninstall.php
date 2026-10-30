@@ -12,6 +12,9 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 function texttwin_uninstall_site() {
 	delete_option( 'texttwin_settings' );
 	delete_transient( 'texttwin_cache' );
+	delete_transient( 'texttwin_keys' );
+	delete_option( 'texttwin_changed' );
+	delete_option( 'texttwin_lock' );
 	delete_transient( 'texttwin_activated' );
 	delete_post_meta_by_key( '_texttwin_exclude' );
 }

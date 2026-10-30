@@ -12,7 +12,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 class TextTwin_Builder {
 
 	const CACHE       = 'texttwin_cache';
+	const KEYS        = 'texttwin_keys';
+	const CHANGED     = 'texttwin_changed';
+	const LOCK        = 'texttwin_lock';
 	const EXCLUDE_KEY = '_texttwin_exclude';
+
+	/** @var int Included items before the item limit was applied, from the last build. */
+	private static $total = 0;
 
 	/* ------------------------------------------------------------------
 	 * Refreshing when content changes
@@ -34,15 +40,35 @@ class TextTwin_Builder {
 		add_action( 'created_term', array( __CLASS__, 'on_term_change' ), 10, 3 );
 		add_action( 'edited_term', array( __CLASS__, 'on_term_change' ), 10, 3 );
 		add_action( 'delete_term', array( __CLASS__, 'on_term_change' ), 10, 3 );
+		foreach ( array( 'added_post_meta', 'updated_post_meta', 'deleted_post_meta' ) as $hook ) {
+			add_action( $hook, array( __CLASS__, 'on_meta_change' ), 10, 3 );
+		}
 		foreach ( array( 'permalink_structure', 'home', 'blogname', 'blogdescription', TextTwin_Settings::OPTION ) as $option ) {
 			add_action( 'update_option_' . $option, array( __CLASS__, 'flush' ) );
 			add_action( 'add_option_' . $option, array( __CLASS__, 'flush' ) );
 		}
 	}
 
+	/** Marks the copies as out of date. The previous copy is still served while one rebuild runs. */
 	public static function flush() {
 		TextTwin_Settings::reset_cache();
+		update_option( self::CHANGED, (string) microtime( true ), true );
+	}
+
+	/** Removes everything cached, for deactivation and uninstall. */
+	public static function purge() {
+		TextTwin_Settings::reset_cache();
 		delete_transient( self::CACHE );
+		delete_transient( self::KEYS );
+		delete_option( self::CHANGED );
+		delete_option( self::LOCK );
+	}
+
+	/** A change to the leave-out box or to an SEO plugin's noindex setting, made outside the editor. */
+	public static function on_meta_change( $meta_ids, $object_id, $meta_key ) {
+		if ( in_array( $meta_key, array( self::EXCLUDE_KEY, '_yoast_wpseo_meta-robots-noindex', 'rank_math_robots', '_seopress_robots_index' ), true ) ) {
+			self::flush_for_post( $object_id );
+		}
 	}
 
 	public static function flush_for_post( $post_id ) {
@@ -98,13 +124,47 @@ class TextTwin_Builder {
 		return ! empty( $s['skip_seo_noindex'] ) && self::seo_noindex( $post_id );
 	}
 
+	/**
+	 * Whether a membership or restriction plugin locks this post for logged-out visitors.
+	 * Locked content is never copied. Site owners can add their own rule with the
+	 * texttwin_is_public filter.
+	 */
+	public static function restriction_active() {
+		return function_exists( 'pmpro_has_membership_access' ) || function_exists( 'rcp_is_restricted_content' ) || function_exists( 'wc_memberships_is_post_content_restricted' ) || class_exists( 'MeprRule' ) || has_filter( 'texttwin_is_public' );
+	}
+
+	public static function is_restricted( $post ) {
+		if ( ! $post instanceof WP_Post || ! self::restriction_active() ) {
+			return false;
+		}
+		$locked = false;
+		try {
+			if ( function_exists( 'pmpro_has_membership_access' ) ) {
+				$locked = $locked || ! pmpro_has_membership_access( $post->ID, 0 );
+			}
+			if ( function_exists( 'rcp_is_restricted_content' ) ) {
+				$locked = $locked || (bool) rcp_is_restricted_content( $post->ID );
+			}
+			if ( function_exists( 'wc_memberships_is_post_content_restricted' ) ) {
+				$locked = $locked || (bool) wc_memberships_is_post_content_restricted( $post->ID );
+			}
+			if ( class_exists( 'MeprRule' ) && is_callable( array( 'MeprRule', 'is_locked' ) ) ) {
+				$locked = $locked || (bool) call_user_func( array( 'MeprRule', 'is_locked' ), $post );
+			}
+		} catch ( \Throwable $e ) {
+			$locked = true;
+		}
+		return ! apply_filters( 'texttwin_is_public', ! $locked, $post );
+	}
+
 	public static function is_eligible( $post, $s = null ) {
 		$s = $s ? $s : TextTwin_Settings::get();
 		return $post instanceof WP_Post
 			&& in_array( $post->post_type, $s['post_types'], true )
 			&& 'publish' === $post->post_status
 			&& '' === (string) $post->post_password
-			&& ! self::is_excluded( $post->ID, $s );
+			&& ! self::is_excluded( $post->ID, $s )
+			&& ! self::is_restricted( $post );
 	}
 
 	/** Included posts, in display order, capped at the item limit. */
@@ -123,7 +183,6 @@ class TextTwin_Builder {
 					'menu_order' => 'ASC',
 					'title'      => 'ASC',
 				),
-				'suppress_filters' => true,
 				'no_found_rows'    => true,
 			)
 		);
@@ -131,13 +190,16 @@ class TextTwin_Builder {
 			return array();
 		}
 		update_meta_cache( 'post', $ids );
-		$keep = array();
+		$keep        = array();
+		self::$total = 0;
+		$restricting = self::restriction_active();
 		foreach ( $ids as $id ) {
-			if ( ! self::is_excluded( $id, $s ) ) {
-				$keep[] = (int) $id;
+			if ( self::is_excluded( $id, $s ) || ( $restricting && self::is_restricted( get_post( $id ) ) ) ) {
+				continue;
 			}
-			if ( count( $keep ) >= $s['max_items'] ) {
-				break;
+			++self::$total;
+			if ( count( $keep ) < $s['max_items'] ) {
+				$keep[] = (int) $id;
 			}
 		}
 		if ( ! $keep ) {
@@ -150,7 +212,6 @@ class TextTwin_Builder {
 				'post__in'         => $keep,
 				'orderby'          => 'none',
 				'posts_per_page'   => count( $keep ),
-				'suppress_filters' => true,
 				'no_found_rows'    => true,
 			)
 		);
@@ -492,7 +553,7 @@ class TextTwin_Builder {
 	 * ---------------------------------------------------------------- */
 
 	public static function settings_hash( $s ) {
-		return md5( wp_json_encode( $s ) . '|' . home_url( '/' ) . '|' . TEXTTWIN_VERSION );
+		return md5( wp_json_encode( $s ) . '|' . TEXTTWIN_VERSION );
 	}
 
 	public static function an( $word ) {
@@ -508,7 +569,7 @@ class TextTwin_Builder {
 
 		$label     = $s['item_label'];
 		$plural    = $s['item_label_plural'];
-		$index_url = home_url( '/llms.txt' );
+		$index_url = $s['list_url'];
 		$full_url  = home_url( '/llms-full.txt' );
 		$listing   = array();
 		$full      = array();
@@ -579,6 +640,7 @@ class TextTwin_Builder {
 			'keys'  => array_flip( $keys ),
 			'links' => $links,
 			'count' => count( $posts ),
+			'total' => max( count( $posts ), self::$total ),
 			'built' => time(),
 		);
 	}
@@ -602,35 +664,74 @@ class TextTwin_Builder {
 		}
 	}
 
+	/** The cached copy, unpacked, or null when there is none. */
+	private static function cached() {
+		$data = get_transient( self::CACHE );
+		if ( ! is_array( $data ) || ! isset( $data['hash'], $data['index'], $data['keys'], $data['links'] ) ) {
+			return null;
+		}
+		if ( isset( $data['full_z'] ) ) {
+			$packed = ( function_exists( 'gzinflate' ) && ctype_xdigit( (string) $data['full_z'] ) ) ? hex2bin( (string) $data['full_z'] ) : false;
+			$full   = ( false !== $packed ) ? gzinflate( $packed ) : false;
+			if ( false === $full ) {
+				return null;
+			}
+			$data['full'] = $full;
+			unset( $data['full_z'] );
+		}
+		return isset( $data['full'] ) ? $data : null;
+	}
+
+	/** Whether the cached copy matches the current settings and content. */
+	private static function is_current( $data, $s ) {
+		return is_array( $data )
+			&& self::settings_hash( $s ) === $data['hash']
+			&& (float) ( isset( $data['built_at'] ) ? $data['built_at'] : 0 ) >= (float) get_option( self::CHANGED, 0 );
+	}
+
 	public static function data() {
 		$s    = TextTwin_Settings::get();
-		$data = get_transient( self::CACHE );
-		if ( is_array( $data ) && isset( $data['hash'], $data['index'], $data['keys'], $data['links'] ) && self::settings_hash( $s ) === $data['hash'] ) {
-			if ( isset( $data['full_z'] ) && function_exists( 'gzinflate' ) ) {
-				$packed = ctype_xdigit( (string) $data['full_z'] ) ? hex2bin( (string) $data['full_z'] ) : false;
-				$full   = ( false !== $packed ) ? gzinflate( $packed ) : false;
-				if ( false !== $full ) {
-					$data['full'] = $full;
-					unset( $data['full_z'] );
-					return $data;
-				}
-			} elseif ( isset( $data['full'] ) ) {
+		$data = self::cached();
+		if ( self::is_current( $data, $s ) ) {
+			return $data;
+		}
+		// Only one request rebuilds at a time; the others get the previous copy meanwhile.
+		if ( ! add_option( self::LOCK, (string) time(), '', false ) ) {
+			$since = (int) get_option( self::LOCK, 0 );
+			if ( null !== $data && time() - $since < 60 ) {
 				return $data;
 			}
+			update_option( self::LOCK, (string) time(), false );
 		}
-		$data  = self::as_visitor( array( __CLASS__, 'build' ) );
-		$store = $data;
-		// The combined file is the bulk of the cache; compressing it keeps the cache small enough for
-		// object caches with a 1 MB item limit (Memcached), where a failed save would mean a rebuild every time.
-		if ( function_exists( 'gzdeflate' ) && '' !== $data['full'] ) {
-			$packed = gzdeflate( $data['full'], 6 );
-			if ( false !== $packed ) {
-				$store['full_z'] = bin2hex( $packed ); // Stored as hex so the database only ever holds plain text.
-				unset( $store['full'] );
+		try {
+			$stamp = (float) get_option( self::CHANGED, 0 );
+			$data  = self::as_visitor( array( __CLASS__, 'build' ) );
+			// A change made while building leaves the copy marked out of date, so it is rebuilt next time.
+			$data['built_at'] = $stamp;
+			$store            = $data;
+			// The combined file is the bulk of the cache; compressing it keeps the cache small enough for
+			// object caches with a 1 MB item limit (Memcached), where a failed save would mean a rebuild every time.
+			if ( function_exists( 'gzdeflate' ) && '' !== $data['full'] ) {
+				$packed = gzdeflate( $data['full'], 6 );
+				if ( false !== $packed ) {
+					$store['full_z'] = bin2hex( $packed ); // Stored as hex so the database only ever holds plain text.
+					unset( $store['full'] );
+				}
 			}
+			$hours = $s['cache_hours'] * HOUR_IN_SECONDS;
+			set_transient( self::CACHE, $store, $hours );
+			// A small separate list of post ID => file name, so page views never load the whole cache.
+			set_transient( self::KEYS, array_flip( $data['keys'] ), $hours );
+		} finally {
+			delete_option( self::LOCK );
 		}
-		set_transient( self::CACHE, $store, $s['cache_hours'] * HOUR_IN_SECONDS );
 		return $data;
+	}
+
+	/** The file name of one post's copy from the small lookup list, or '' when it has none. */
+	public static function key_for( $post_id ) {
+		$keys = get_transient( self::KEYS );
+		return ( is_array( $keys ) && isset( $keys[ $post_id ] ) ) ? (string) $keys[ $post_id ] : '';
 	}
 
 	/** One item's text file, built fresh, or null when there is no such included item. */
@@ -651,14 +752,15 @@ class TextTwin_Builder {
 					'post_status'      => 'publish',
 					'has_password'     => false,
 					'posts_per_page'   => 1,
-					'suppress_filters' => true,
 					'no_found_rows'    => true,
 				)
 			) : array();
-			if ( $found && self::is_eligible( $found[0], $s ) ) {
-				$post = $found[0];
+			// Rebuild only for a post changed after the last build (saved without the usual hooks firing),
+			// never for an item that is simply over the page limit.
+			if ( $found && self::is_eligible( $found[0], $s ) && strtotime( $found[0]->post_modified_gmt . ' UTC' ) >= (int) $data['built'] ) {
 				self::flush();
 				$data = self::data();
+				$post = isset( $data['keys'][ $key ] ) ? $found[0] : null;
 			}
 		}
 		if ( ! $post ) {

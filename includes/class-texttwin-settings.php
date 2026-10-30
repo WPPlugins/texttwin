@@ -151,9 +151,10 @@ class TextTwin_Settings {
 			'skip_seo_noindex'  => 1,
 			'extra_links'       => array(),
 			'summary_skip'      => self::default_skip(),
-			'max_items'         => 1000,
+			'max_items'         => 2000,
 			'cache_hours'       => 12,
 			'browser_cache'     => 900,
+			'answer_markdown'   => 0,
 		);
 	}
 
@@ -203,6 +204,7 @@ class TextTwin_Settings {
 		$s['max_items']     = max( 1, min( 5000, (int) $s['max_items'] ) );
 		$s['cache_hours']   = max( 1, min( 168, (int) $s['cache_hours'] ) );
 		$s['browser_cache'] = max( 0, min( 86400, (int) $s['browser_cache'] ) );
+		$s['answer_markdown'] = empty( $s['answer_markdown'] ) ? 0 : 1;
 		$order = array();
 		foreach ( self::lines( $s['section_order'] ) as $slug ) {
 			$slug = sanitize_title( $slug );
@@ -213,12 +215,24 @@ class TextTwin_Settings {
 		$s['section_order'] = $order;
 		$s['extra_links']   = self::parse_links( $s['extra_links'] );
 		$s['summary_skip']  = array_values( array_filter( array_map( 'sanitize_text_field', self::lines( $s['summary_skip'] ) ) ) );
+		// Step aside on addresses another plugin or a real file already answers.
+		$elsewhere          = TextTwin_Conflicts::handled_elsewhere();
+		$s['index_owner']   = isset( $elsewhere['llms.txt'] ) ? (string) $elsewhere['llms.txt'] : '';
+		$s['full_owner']    = isset( $elsewhere['llms-full.txt'] ) ? (string) $elsewhere['llms-full.txt'] : '';
+		if ( '' !== $s['full_owner'] ) {
+			$s['full_file'] = 0;
+		}
+		// Where TextTwin's own list lives: llms.txt itself, or its second address when another plugin owns llms.txt.
+		$s['list_url']      = ( '' === $s['index_owner'] ) ? home_url( '/llms.txt' ) : home_url( '/' . $s['guides_dir'] . '.txt' );
 		self::$cache        = $s;
 		return $s;
 	}
 
 	public static function reset_cache() {
 		self::$cache = null;
+		if ( class_exists( 'TextTwin_Conflicts' ) ) {
+			TextTwin_Conflicts::reset();
+		}
 	}
 
 	public static function clean_dir( $dir ) {

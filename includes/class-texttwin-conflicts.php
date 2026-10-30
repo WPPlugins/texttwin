@@ -1,6 +1,6 @@
 <?php
 /**
- * Finds other plugins and settings that clash with TextTwin, and says what to switch off.
+ * Finds other plugins and settings that affect TextTwin, and explains them in plain words.
  *
  * @package AI_Text_Files
  */
@@ -28,51 +28,22 @@ class TextTwin_Conflicts {
 			$items[] = self::item( 'block', __( 'The older WPCode snippet that serves llms.txt is still active. Switch that snippet to Inactive in WPCode, so only this plugin answers those addresses.', 'texttwin' ), admin_url( 'admin.php?page=wpcode' ), __( 'Open WPCode', 'texttwin' ) );
 		}
 
-		// Yoast SEO writes a real llms.txt file into the site folder, which the server shows instead of this plugin's.
-		if ( defined( 'WPSEO_VERSION' ) ) {
-			$wpseo = get_option( 'wpseo', array() );
-			if ( is_array( $wpseo ) && ! empty( $wpseo['enable_llms_txt'] ) ) {
-				$items[] = self::item( 'block', __( 'Yoast SEO\'s llms.txt feature is on. It writes its own llms.txt file into the site folder, which replaces this plugin\'s. Turn it off at Yoast SEO > Settings > Site features > AI tools > llms.txt, then click Save changes.', 'texttwin' ), admin_url( 'admin.php?page=wpseo_page_settings#/site-features' ), __( 'Open Yoast site features', 'texttwin' ) );
-			}
-		}
-
-		// All in One SEO also writes a real llms.txt file.
-		if ( defined( 'AIOSEO_VERSION' ) || function_exists( 'aioseo' ) ) {
-			$options = json_decode( (string) get_option( 'aioseo_options', '' ), true );
-			if ( is_array( $options ) && ! empty( $options['sitemap']['llms']['enable'] ) ) {
-				$items[] = self::item( 'block', __( 'All in One SEO\'s llms.txt feature is on. It writes its own llms.txt file into the site folder, which replaces this plugin\'s. Turn it off at All in One SEO > Sitemaps > LLMs.txt, then click Save Changes.', 'texttwin' ), admin_url( 'admin.php?page=aioseo-sitemaps' ), __( 'Open AIOSEO sitemaps', 'texttwin' ) );
-			}
-		}
-
-		// Rank Math serves its llms.txt later in the page load than this plugin, so this plugin wins, but two generators is confusing.
-		if ( class_exists( 'RankMath' ) || defined( 'RANK_MATH_VERSION' ) ) {
-			$modules = get_option( 'rank_math_modules', array() );
-			if ( is_array( $modules ) && in_array( 'llms-txt', $modules, true ) ) {
-				$items[] = self::item( 'warn', __( 'Rank Math\'s LLMS Txt module is on. This plugin answers /llms.txt first, so Rank Math\'s version is never shown, but its settings will not change anything. Turn the module off at Rank Math SEO > Dashboard > LLMS Txt.', 'texttwin' ), admin_url( 'admin.php?page=rank-math' ), __( 'Open Rank Math modules', 'texttwin' ) );
-			}
-		}
-
-		// SEOPress PRO serves a virtual llms.txt. Its option name is not public, so look for an llms setting that is switched on.
-		if ( defined( 'SEOPRESS_PRO_VERSION' ) ) {
-			$state = self::seopress_llms_state();
-			if ( 'on' === $state ) {
-				$items[] = self::item( 'warn', __( 'SEOPress PRO\'s llms.txt feature is on, so two plugins are trying to answer /llms.txt. Turn it off at SEO > PRO > llms.txt.', 'texttwin' ), admin_url( 'admin.php?page=seopress-pro-page' ), __( 'Open SEOPress PRO', 'texttwin' ) );
-			} elseif ( 'unknown' === $state && $include_info ) {
-				$items[] = self::item( 'info', __( 'SEOPress PRO is active. If its llms.txt feature is on, turn it off at SEO > PRO > llms.txt so only this plugin answers /llms.txt.', 'texttwin' ), admin_url( 'admin.php?page=seopress-pro-page' ), __( 'Open SEOPress PRO', 'texttwin' ) );
-			}
-		}
-
-		foreach ( self::other_llms_plugins() as $name ) {
-			$items[] = self::item( 'block', sprintf( /* translators: %s: plugin name */ __( '"%s" also creates llms.txt. Two plugins answering the same address will clash. Deactivate it on the Plugins screen.', 'texttwin' ), $name ), admin_url( 'plugins.php?plugin_status=active' ), __( 'Open Plugins', 'texttwin' ) );
-		}
-
-		$files = self::physical_files();
-		if ( $files ) {
-			$items[] = self::item( 'block', sprintf( /* translators: %s: file names */ __( 'Real files or folders with these names sit in the site folder, and the server shows them instead of this plugin\'s versions: %s. Rename or delete them with your host\'s file manager or FTP.', 'texttwin' ), implode( ', ', $files ) ), '', '' );
+		$guides = TextTwin_Settings::get()['guides_dir'];
+		// A real folder with the same name as the page copies' folder hides every copy.
+		if ( file_exists( ABSPATH . $guides ) ) {
+			$items[] = self::item( 'warn', sprintf( /* translators: %s: folder name */ __( 'A real folder named "%s" sits in your site folder, so the server shows it instead of TextTwin\'s page copies. Rename or remove that folder with your host\'s file manager.', 'texttwin' ), $guides ), '', '' );
 		}
 
 		if ( ! $include_info ) {
 			return $items;
+		}
+
+		$elsewhere = self::handled_elsewhere();
+		if ( isset( $elsewhere['llms.txt'] ) ) {
+			$items[] = self::item( 'info', sprintf( /* translators: 1: plugin or file that makes llms.txt, 2: address of TextTwin's own list */ __( 'Your llms.txt comes from %1$s, so TextTwin leaves it alone. TextTwin still makes a clean copy of every page, with its own list at %2$s. Nothing needs changing.', 'texttwin' ), $elsewhere['llms.txt'], home_url( '/' . $guides . '.txt' ) ), '', '' );
+		}
+		if ( isset( $elsewhere['llms-full.txt'] ) ) {
+			$items[] = self::item( 'info', sprintf( /* translators: %s: plugin or file that makes llms-full.txt */ __( 'Your llms-full.txt comes from %s, so TextTwin leaves it alone. Nothing needs changing.', 'texttwin' ), $elsewhere['llms-full.txt'] ), '', '' );
 		}
 
 		if ( '0' === (string) get_option( 'blog_public' ) ) {
@@ -87,6 +58,77 @@ class TextTwin_Conflicts {
 		return $items;
 	}
 
+	/** @var array|null */
+	private static $elsewhere = null;
+
+	/**
+	 * Addresses another plugin or a real file already answers, as file => who answers it.
+	 * TextTwin steps aside on these instead of competing. Only confirmed signs count: a real
+	 * file the server shows first, or a plugin setting known to switch its llms.txt on. Only
+	 * quick checks run here, because this is used on every visit.
+	 */
+	public static function handled_elsewhere() {
+		if ( null !== self::$elsewhere ) {
+			return self::$elsewhere;
+		}
+		$found = array();
+		// Yoast SEO and All in One SEO write real files; whoever wrote one, the server shows it.
+		$writer = '';
+		if ( defined( 'WPSEO_VERSION' ) ) {
+			$wpseo  = get_option( 'wpseo', array() );
+			$writer = ( is_array( $wpseo ) && ! empty( $wpseo['enable_llms_txt'] ) ) ? 'Yoast SEO' : '';
+		}
+		if ( '' === $writer && ( defined( 'AIOSEO_VERSION' ) || function_exists( 'aioseo' ) ) ) {
+			$options = json_decode( (string) get_option( 'aioseo_options', '' ), true );
+			$writer  = ( is_array( $options ) && ! empty( $options['sitemap']['llms']['enable'] ) ) ? 'All in One SEO' : '';
+		}
+		// A real file in the site folder only answers for the main site; subsites in subfolders have their own address.
+		$folder_site = ! is_multisite() || is_main_site() || ( function_exists( 'is_subdomain_install' ) && is_subdomain_install() );
+		foreach ( array( 'llms.txt', 'llms-full.txt' ) as $file ) {
+			if ( $folder_site && file_exists( ABSPATH . $file ) ) {
+				if ( '' !== $writer ) {
+					$found[ $file ] = $writer;
+					continue;
+				}
+				$tool = is_admin() ? self::file_signature( ABSPATH . $file ) : '';
+				/* translators: %s: the tool that wrote the file, such as Hostinger Tools. */
+				$found[ $file ] = ( '' !== $tool ) ? sprintf( __( 'a file in your site folder (from %s)', 'texttwin' ), $tool ) : __( 'a file in your site folder', 'texttwin' );
+			}
+		}
+		if ( ! isset( $found['llms.txt'] ) ) {
+			$modules = get_option( 'rank_math_modules', array() );
+			if ( ( class_exists( 'RankMath' ) || defined( 'RANK_MATH_VERSION' ) ) && is_array( $modules ) && in_array( 'llms-txt', $modules, true ) ) {
+				$found['llms.txt'] = 'Rank Math';
+			} elseif ( defined( 'SEOPRESS_PRO_VERSION' ) && 'on' === self::seopress_llms_state() ) {
+				$found['llms.txt'] = 'SEOPress PRO';
+			}
+		}
+		self::$elsewhere = $found;
+		return $found;
+	}
+
+	/**
+	 * The tool named in a file's "Generated by ..." line, such as "Hostinger Tools", or ''.
+	 * Only used on admin screens, and reads at most the last 2 KB of the file.
+	 *
+	 * @param string $path Full path of the file.
+	 */
+	private static function file_signature( $path ) {
+		$size = (int) @filesize( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- A missing or unreadable file simply has no signature.
+		if ( $size <= 0 || ! is_readable( $path ) ) {
+			return '';
+		}
+		$text = (string) file_get_contents( $path, false, null, max( 0, $size - 2048 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file, partial read.
+		if ( preg_match( '/Generated by ([A-Za-z0-9 .\-]{2,40}?)(?: plugin)?\s*[)\]\n]/i', $text, $m ) ) {
+			return trim( $m[1] );
+		}
+		return '';
+	}
+
+	public static function reset() {
+		self::$elsewhere = null;
+	}
+
 	private static function item( $level, $message, $url, $label ) {
 		return array(
 			'level'   => $level,
@@ -94,17 +136,6 @@ class TextTwin_Conflicts {
 			'url'     => $url,
 			'label'   => $label,
 		);
-	}
-
-	public static function physical_files() {
-		$s     = TextTwin_Settings::get();
-		$found = array();
-		foreach ( array( 'llms.txt', 'llms-full.txt', $s['guides_dir'] ) as $name ) {
-			if ( file_exists( ABSPATH . $name ) ) {
-				$found[] = $name;
-			}
-		}
-		return $found;
 	}
 
 	/** "on", "off" or "unknown" for SEOPress PRO's llms.txt feature. */
@@ -126,30 +157,6 @@ class TextTwin_Conflicts {
 			}
 		}
 		return $saw_key ? 'off' : 'unknown';
-	}
-
-	/** Names of other active plugins that look like llms.txt generators. */
-	public static function other_llms_plugins() {
-		if ( ! function_exists( 'get_plugins' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/plugin.php';
-		}
-		$active = (array) get_option( 'active_plugins', array() );
-		if ( is_multisite() ) {
-			$active = array_merge( $active, array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) ) );
-		}
-		$all   = get_plugins();
-		$mine  = plugin_basename( TEXTTWIN_FILE );
-		$names = array();
-		foreach ( array_unique( $active ) as $file ) {
-			if ( $file === $mine || ! isset( $all[ $file ] ) ) {
-				continue;
-			}
-			$name = (string) $all[ $file ]['Name'];
-			if ( preg_match( '/llms?[\s._-]*(?:full[\s._-]*)?txt|llms\.txt|\bllms\b/i', $file . ' ' . $name ) ) {
-				$names[] = wp_strip_all_tags( $name );
-			}
-		}
-		return $names;
 	}
 
 	/** The robots.txt the site serves: the real file if there is one, otherwise WordPress's virtual one. */

@@ -85,8 +85,8 @@ class TextTwin_Admin {
 		}
 		$count = count( TextTwin_Conflicts::find( false ) );
 		if ( $count ) {
-			/* translators: %d: number of clashes */
-			$links[] = '<a href="' . esc_url( self::page_url() ) . '" style="color:#b32d2e">' . esc_html( sprintf( _n( '%d clash found: see settings', '%d clashes found: see settings', $count, 'texttwin' ), $count ) ) . '</a>';
+			/* translators: %d: number of issues */
+			$links[] = '<a href="' . esc_url( self::page_url() ) . '" style="color:#b32d2e">' . esc_html( sprintf( _n( '%d issue to fix: see settings', '%d issues to fix: see settings', $count, 'texttwin' ), $count ) ) . '</a>';
 		}
 		return $links;
 	}
@@ -156,10 +156,6 @@ class TextTwin_Admin {
 		$name  = TextTwin_Settings::OPTION;
 		$data  = get_transient( TextTwin_Builder::CACHE );
 		$on    = isset( $saved['enabled'] ) ? ! empty( $saved['enabled'] ) : true;
-		$links = array(
-			home_url( '/llms.txt' ),
-			home_url( '/llms-full.txt' ),
-		);
 		?>
 		<div class="wrap">
 			<h1><?php esc_html_e( 'TextTwin', 'texttwin' ); ?></h1>
@@ -193,16 +189,60 @@ class TextTwin_Admin {
 
 			<?php if ( $s['enabled'] ) : ?>
 				<h2><?php esc_html_e( 'Your Files', 'texttwin' ); ?></h2>
-				<p>
-					<?php foreach ( $links as $link ) : ?>
-						<a href="<?php echo esc_url( $link ); ?>" target="_blank" rel="noopener"><?php echo esc_html( $link ); ?></a><br />
-					<?php endforeach; ?>
-					<?php
-					if ( is_array( $data ) && isset( $data['count'] ) ) {
-						echo esc_html( sprintf( /* translators: %d: number of items */ _n( '%d item included.', '%d items included.', (int) $data['count'], 'texttwin' ), (int) $data['count'] ) );
-					}
-					?>
-				</p>
+				<table class="widefat striped" style="max-width:900px"><tbody>
+					<?php if ( home_url( '/llms.txt' ) !== $s['list_url'] ) : ?>
+					<tr>
+						<td style="width:240px"><strong><?php esc_html_e( 'TextTwin\'s list of all pages', 'texttwin' ); ?></strong></td>
+						<td><a href="<?php echo esc_url( $s['list_url'] ); ?>" target="_blank" rel="noopener"><?php echo esc_html( $s['list_url'] ); ?></a></td>
+					</tr>
+					<?php endif; ?>
+					<tr>
+						<td style="width:240px"><strong>llms.txt</strong></td>
+						<td>
+							<a href="<?php echo esc_url( home_url( '/llms.txt' ) ); ?>" target="_blank" rel="noopener"><?php echo esc_html( home_url( '/llms.txt' ) ); ?></a>
+							<?php
+							if ( '' !== $s['index_owner'] ) {
+								/* translators: %s: plugin or file that makes llms.txt */
+								echo '<br /><span class="description">' . esc_html( sprintf( __( 'Made by %s. TextTwin leaves it alone.', 'texttwin' ), $s['index_owner'] ) ) . '</span>';
+							}
+							?>
+						</td>
+					</tr>
+					<tr>
+						<td><strong>llms-full.txt</strong></td>
+						<td>
+							<a href="<?php echo esc_url( home_url( '/llms-full.txt' ) ); ?>" target="_blank" rel="noopener"><?php echo esc_html( home_url( '/llms-full.txt' ) ); ?></a>
+							<?php
+							if ( '' !== $s['full_owner'] ) {
+								/* translators: %s: plugin or file that makes llms-full.txt */
+								echo '<br /><span class="description">' . esc_html( sprintf( __( 'Made by %s. TextTwin leaves it alone.', 'texttwin' ), $s['full_owner'] ) ) . '</span>';
+							}
+							?>
+						</td>
+					</tr>
+					<tr>
+						<td><strong><?php esc_html_e( 'Each page', 'texttwin' ); ?></strong></td>
+						<td><code><?php echo esc_html( home_url( '/' . $s['guides_dir'] . '/' ) . '[slug].txt' ); ?></code></td>
+					</tr>
+					<tr>
+						<td><strong><?php esc_html_e( 'Pages included', 'texttwin' ); ?></strong></td>
+						<td>
+							<?php
+							if ( is_array( $data ) && isset( $data['count'] ) ) {
+								$total = isset( $data['total'] ) ? (int) $data['total'] : (int) $data['count'];
+								if ( $total > (int) $data['count'] ) {
+									/* translators: 1: pages included, 2: pages published */
+									echo esc_html( sprintf( __( '%1$d of %2$d. The rest are over the limit for one site, so they are left out.', 'texttwin' ), (int) $data['count'], $total ) );
+								} else {
+									echo esc_html( number_format_i18n( (int) $data['count'] ) );
+								}
+							} else {
+								esc_html_e( 'Not counted yet. Open the list above to build it.', 'texttwin' );
+							}
+							?>
+						</td>
+					</tr>
+				</tbody></table>
 			<?php endif; ?>
 		</div>
 		<?php

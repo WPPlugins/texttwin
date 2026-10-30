@@ -1,113 +1,138 @@
-=== TextTwin: llms.txt Generator and Plain Text Pages for AI SEO ===
+=== TextTwin: AI-Readable Pages, Markdown and llms.txt ===
 Contributors: fixitusman
-Tags: llms.txt, ai seo, llm, geo, ai
+Tags: llms.txt, markdown, ai seo, ai agents, geo
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.2
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Creates llms.txt, llms-full.txt and a plain text twin of every page, so ChatGPT, Claude and other AI tools can read your site.
+Gives every page a clean text copy that AI tools like ChatGPT and Claude can read. Works alongside Yoast SEO, Rank Math and other SEO plugins.
 
 == Description ==
 
-TextTwin makes your WordPress content easy for AI tools to read. It gives every page you choose a plain text twin, and builds an llms.txt index and an llms-full.txt file from your published content. Everything updates on its own whenever you edit, publish or delete content.
+https://youtu.be/AhIFut0YbhU
 
-= What makes TextTwin different =
+When an AI tool like ChatGPT or Claude reads a WordPress page, it has to dig through menus, pop-ups, scripts and page builder code to find your actual words. It often misses steps or mixes in menu text.
 
-Many llms.txt plugins only build an index file that lists your pages. TextTwin also gives every page its own readable copy, so an AI agent that lands on any page can get clean text right away:
+TextTwin gives every page you choose a clean text copy, its "text twin": just your headings, text, lists, tables, links and videos. AI tools read the twin quickly and correctly. Your visitors see nothing different.
 
-* **A plain text twin of every page**, at /llms-guides/page-slug.txt and at the page's own address with .md added, both kept in sync with the live page.
-* **Discovery from any page**: each page's code carries alternate links and a short "LLM/AI Agent Notice" pointing AI agents to its own twin, the index and the full file.
-* **Built for help centers**: Heroic Knowledge Base, BetterDocs and Echo Knowledge Base articles are grouped by category in the order your help center already uses, with links between articles pointing to their twins.
-* **Clean conversion**: tables, lists, headings, videos and internal links from the block editor, the Classic Editor and Elementor become tidy plain text, built as a logged-out visitor so private content never leaks.
+Your SEO plugin can already make an llms.txt list of your pages. TextTwin does the part it doesn't: it makes every page itself readable by AI.
 
-AI assistants and AI agents such as ChatGPT, Claude, Perplexity and Gemini read web pages through all their menus, scripts and layout code. A plain text version gives them only your words, headings, lists, tables, links and videos, which makes your content quicker to read and harder to misread. This is the same approach large documentation sites use for their AI readers.
+= How AI tools get the clean copy =
 
-= What TextTwin creates =
+* **A note in each page**: every included page carries a short "LLM/AI Agent Notice", alternate links and a Link header, all pointing AI tools to its clean copy.
+* **Fixed addresses**: each copy is also at /llms-guides/page-slug.txt and at the page's own address with .md added, as the llms.txt standard suggests.
+* **A list of every page**: an llms.txt index, grouped into sections with a one-line summary for each item, plus llms-full.txt with everything in one file.
 
-* **/llms.txt**: an index of your content that follows the llms.txt standard, grouped into sections with a one-line summary for each item.
-* **/llms-full.txt**: all of your chosen content in one plain text file.
-* **A plain text twin of each page** at /llms-guides/your-page-slug.txt, with links between pages pointing to their text twins.
-* **A Markdown copy at each page's own address**: add .md to any included page's address, as the llms.txt standard suggests, for example /docs/getting-started.md.
-* **Links in each page's code**: alternate links and a short "LLM/AI Agent Notice" comment that point AI agents to the plain text files.
+= Works alongside your SEO plugin =
+
+If Yoast SEO, All in One SEO, Rank Math, SEOPress PRO or another plugin already makes your llms.txt, TextTwin leaves it alone. It keeps making the page copies and puts its own list at /llms-guides.txt. There is nothing to switch off and nothing to choose.
 
 = Built for help centers and knowledge bases =
 
-TextTwin recognizes Heroic Knowledge Base, BetterDocs and Echo Knowledge Base on its own and groups articles by their categories, in the order your help center already uses. It also works with posts, pages, products and any other public content type.
+TextTwin recognizes popular help center plugins on its own, including Heroic Knowledge Base and BetterDocs, as well as Echo Knowledge Base. It groups articles by category, in the order your help center already uses, and links between articles point to their clean copies. It also works with posts, pages, products and any other public content type.
 
-= Simple by design =
+= Safe by design =
 
-The settings page has three options: turn it on, choose what to include, and add a one-sentence description of your site. Sections, summaries and item names are worked out for you.
+* **Nothing changes for visitors**: no scripts, styles, buttons or pop-ups are added to your pages.
+* **Safe with page caches and CDNs**: every copy has its own address, so a cache can never mix it up with your real pages.
+* **Safe for Google**: the copies are marked noindex and point to the real page as the original, so they never compete with it.
+* **Private stays private**: drafts, private, password-protected and scheduled content never appear, and copies are always built as a logged-out visitor. If a login wall or maintenance mode blocks your site, it blocks the copies too, and pages locked by MemberPress, Paid Memberships Pro, Restrict Content Pro or WooCommerce Memberships are left out.
+* **Light on your site**: no files are written. Copies are built on request and kept in one small compressed cache, which never loads on normal page views.
+* **Clean removal**: deleting the plugin removes everything it stored, including its settings and cache.
+* **Nothing sent anywhere**: TextTwin never contacts an outside service.
 
-* **Safe by default:** drafts, private and password-protected content never appear, and files are always built as a logged-out visitor, so member-only text stays private.
-* **Respects your SEO settings:** pages set to noindex in Yoast SEO, Rank Math or SEOPress are left out, and any single page can be left out with one checkbox on its edit screen.
-* **Clash alerts:** TextTwin tells you if the llms.txt feature in Yoast SEO, All in One SEO, Rank Math or SEOPress is also turned on, or if another llms.txt plugin or a real llms.txt file would get in the way, and where to switch it off.
-* **AI crawler check:** it warns you when your robots.txt or the "Discourage search engines" setting blocks AI crawlers such as GPTBot and ClaudeBot.
-* **Fast and lightweight:** files are built once and cached, no scripts or styles load on your pages, and nothing is sent to any outside service.
+= Simple to set up =
 
-= Page builders and editors =
+The settings page has just three options, and everything else is worked out for you. To leave out a single page, tick one box on its edit screen. Pages set to noindex in Yoast SEO, Rank Math or SEOPress are left out on their own.
 
-TextTwin reads content from the block editor, the Classic Editor and Elementor, including synced patterns and shortcodes. It turns tables, lists, headings, YouTube and Vimeo embeds, and links into clean plain text.
+TextTwin reads content from both WordPress editors and from Elementor, including synced patterns and shortcodes.
 
 = For developers =
 
-* Change any built-in choice with the `texttwin_settings` filter, such as the section order, the folder name or extra links.
+* Change any built-in choice with the `texttwin_settings` filter, such as the section order, the folder name or the item limit.
+* Optional: set `answer_markdown` to 1 in that filter to answer requests that ask for Markdown (`Accept: text/markdown`) with the clean copy at the page's normal address. It is off by default because some server and CDN caches ignore "do not store" headers. Only turn it on when your caching respects Cache-Control.
+* Leave out any post with the `texttwin_is_public` filter.
 * WP-CLI: `wp texttwin status`, `wp texttwin rebuild` and `wp texttwin print index|full|slug`.
 
 == Installation ==
 
 1. Go to Plugins > Add New Plugin, search for TextTwin, then click Install Now and Activate.
 2. Go to Settings > TextTwin.
-3. Tick the content to include, add a one-sentence description of your site, and click Save Changes.
-4. Open the llms.txt link at the bottom of the settings page to see the result.
-
-If your host or a CDN caches pages, exclude /llms.txt, /llms-full.txt and the /llms-guides/ folder from caching so AI tools always get the latest copy.
+3. Tick the content to include, write one sentence about your site, and click Save Changes.
+4. Open the links under Your Files to see the results.
 
 == Frequently Asked Questions ==
 
-= What is llms.txt? =
+= What does TextTwin actually make? =
 
-llms.txt is a proposed standard for a plain text file at the root of a website. It gives AI tools a short summary of the site and a list of its most useful pages, much like robots.txt and sitemaps help search engines.
+A clean text copy of every page you include, built from the page itself. For example, yoursite.com/docs/getting-started/ gets a copy at yoursite.com/llms-guides/getting-started.txt. Copies update on their own whenever you edit a page.
+
+= How does an AI tool know the clean copy exists? =
+
+Every included page points to its copy in three places: a short note in the page's code, an alternate link and a Link header. AI tools can also find every copy through the llms.txt list.
+
+= Do I need to turn off the llms.txt feature in Yoast SEO or Rank Math? =
+
+No. TextTwin notices it and leaves your llms.txt to that plugin, while still making the page copies.
+
+= Will this change what my visitors see? =
+
+No. People always get your normal pages. TextTwin adds nothing visible to your site.
+
+= Will the copies show up in Google search? =
+
+No. The copies are marked noindex and point to the real page as the original. Your llms.txt list stays visible to search engines.
+
+= Is my private content safe? =
+
+Yes. Copies are built only from published, public content, as a logged-out visitor would see it. If a login wall, maintenance mode or membership plugin blocks a page, its copy is blocked or left out too.
+
+= Will it slow down my site or fill up my database? =
+
+No. Normal page views only read a small lookup list to add the note. The copies live in one compressed cache, about 33 KB for 64 help articles in our tests, and only one rebuild ever runs at a time.
 
 = Does llms.txt help with AI SEO or GEO? =
 
-It helps AI agents and assistants find and read your content when they visit your site. Google has said its AI Overviews do not need llms.txt, so treat it as a way to make your content easy for AI tools to use, not as a ranking factor.
+It helps AI tools find and read your content when they visit your site. Google has said its AI Overviews do not need llms.txt, so treat it as a way to make your content easy for AI tools to use, not as a ranking factor.
 
-= How is TextTwin different from other llms.txt plugins? =
+= How many pages can it handle? =
 
-Besides llms.txt and llms-full.txt, TextTwin gives every page its own plain text twin and adds links to it in each page's code, so an AI agent that lands on any page can find a clean copy. It also groups help center articles by category and has almost no settings to manage.
-
-= Will the text files show up in Google search? =
-
-No. The llms-full.txt file and the page twins are sent with a noindex header, so they never compete with your real pages. The llms.txt index stays indexable.
-
-= Do I need to rebuild the files after editing content? =
-
-No. The files rebuild on their own when you publish, edit, delete or recategorize content, and when you change the site title or permalinks.
-
-= Can I leave a page out? =
-
-Yes. Tick "Leave this out of the AI text files" on the page's edit screen. Pages set to noindex in Yoast SEO, Rank Math or SEOPress are left out automatically.
-
-= I see an alert about Yoast SEO, All in One SEO or Rank Math. What should I do? =
-
-Those plugins have their own llms.txt feature. Only one plugin should answer /llms.txt, so the alert shows exactly where to switch the other feature off. The rest of your SEO plugin keeps working as normal.
-
-= My llms.txt shows a 404 error or an old version. =
-
-Make sure TextTwin is turned on, then clear any page cache or CDN cache. If a real llms.txt file sits in your site folder, the server shows it instead, so TextTwin warns you about it on the settings page.
+Up to 2,000 pages by default. If a site has more, the settings page says how many were left out. Developers can raise the limit with the `texttwin_settings` filter.
 
 = Does TextTwin send my content anywhere? =
 
-No. TextTwin only creates files on your own site. It does not contact any outside service.
+No. TextTwin only answers visitors to your own site. It never contacts an outside service.
 
 == Screenshots ==
 
-1. The settings page, with its three options.
+1. A modern page hides its guide inside 180,759 characters of code, and AI tools have to dig through all of it.
+2. Step 1: install and activate it like any other plugin.
+3. Step 2: pick what to include, add one sentence about your site, then save.
+4. Step 3: your AI files are ready straight away, with nothing to upload.
+5. Every page gets a text twin with the same words and none of the clutter.
+6. A hidden note in each page's code tells AI tools where the clean copy lives.
+7. Already using Yoast SEO or Rank Math? TextTwin leaves their llms.txt alone and adds the page copies.
+8. Keep any page out with one tick on its edit screen.
+9. Safe by design: visitors see no change, and Google keeps ranking your real pages.
 
 == Changelog ==
 
+= 1.1.0 =
+* Works alongside Yoast SEO, All in One SEO, Rank Math, SEOPress PRO and other llms.txt plugins: if one already makes your llms.txt, TextTwin leaves it alone and keeps its own list at /llms-guides.txt. No more alerts asking you to switch features off.
+* Sites behind a login wall, in maintenance mode or with membership plugins keep their content private: copies follow the same rules as the pages.
+* Every included page now has a Link header pointing to its clean copy.
+* Faster on big sites: page views read a small lookup list, and only one rebuild runs at a time while visitors get the previous copy.
+* Pages left out or set to noindex by code, bulk edits or imports drop out at once.
+* The settings page shows which plugin makes each file, and tells you if a large site goes over the page limit, which is now 2,000 pages.
+* For developers: optional Markdown answers at a page's normal address (`answer_markdown`), off by default.
+
 = 1.0.0 =
 * First public release.
+
+== Upgrade Notice ==
+
+= 1.1.0 =
+TextTwin now works alongside your SEO plugin's llms.txt instead of asking you to switch it off, keeps member-only pages private, and runs faster on big sites.

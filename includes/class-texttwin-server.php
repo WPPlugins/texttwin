@@ -1,8 +1,9 @@
 <?php
 /**
- * Answers /llms.txt, /llms-full.txt and /[guides folder]/[slug].txt, and adds the page notice.
+ * Answers the plain text addresses, hands the clean copy to visitors that ask for
+ * plain text, and adds the AI agent notice to each page.
  *
- * @package AI_Text_Files
+ * @package TextTwin
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -11,8 +12,19 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class TextTwin_Server {
 
+	/** @var array|null The text address this request asked for, found while WordPress reads the request. */
+	private static $route = null;
+
+	/** @var string The real page a clean copy comes from, sent as its canonical address. */
+	private static $original = '';
+
 	public static function init() {
-		add_action( 'parse_request', array( __CLASS__, 'serve' ), 1 );
+		add_action( 'parse_request', array( __CLASS__, 'detect' ), 1 );
+		// Answer last, after login walls, maintenance modes and membership plugins have had their say:
+		// anything they redirect or block never reaches TextTwin.
+		add_action( 'template_redirect', array( __CLASS__, 'respond' ), 99 );
+		add_action( 'template_redirect', array( __CLASS__, 'negotiate' ), 99 );
+		add_action( 'template_redirect', array( __CLASS__, 'link_header' ), 100 );
 		add_action( 'wp_head', array( __CLASS__, 'head' ), 1 );
 	}
 
@@ -44,13 +56,36 @@ class TextTwin_Server {
 		return '/' . ltrim( $path, '/' );
 	}
 
-	public static function send( $body, $noindex, $status = 200, $type = 'text/plain' ) {
+	/**
+	 * Sends a text response and stops.
+	 *
+	 * @param string $body    The text.
+	 * @param bool   $noindex Keep it out of search results.
+	 * @param int    $status  HTTP status.
+	 * @param string $type    Content type.
+	 * @param string $page    For a clean copy served at the page's own address: that page's URL.
+	 *                        The response then is never cached, so a page cache can never show it to people.
+	 */
+	public static function send( $body, $noindex, $status = 200, $type = 'text/plain', $page = '' ) {
 		$s = TextTwin_Settings::get();
+		if ( '' !== $page && ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Standard constant every page cache plugin checks.
+		}
 		if ( ! headers_sent() ) {
 			status_header( $status );
 			header( 'Content-Type: ' . $type . '; charset=utf-8' );
 			header( 'X-Content-Type-Options: nosniff' );
-			if ( 200 === $status ) {
+			// WordPress adds REST API and shortlink headers for the page behind a copy; a text file needs only its original.
+			header_remove( 'Link' );
+			$original = ( '' !== $page ) ? $page : self::$original;
+			if ( 200 === $status && '' !== $original ) {
+				header( 'Link: <' . esc_url_raw( $original ) . '>; rel="canonical"' );
+			}
+			if ( '' !== $page ) {
+				header( 'Cache-Control: private, no-store, max-age=0' );
+				header( 'X-LiteSpeed-Cache-Control: no-cache' );
+				header( 'Vary: Accept' );
+			} elseif ( 200 === $status ) {
 				header( 'Cache-Control: public, max-age=' . (int) $s['browser_cache'] );
 			} else {
 				header( 'Cache-Control: no-cache, must-revalidate, max-age=0' );
@@ -61,69 +96,212 @@ class TextTwin_Server {
 		}
 		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_key( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
 		if ( 'HEAD' !== $method ) {
-			echo $body; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Sent as text/plain with nosniff, so there is no HTML to escape; escaping would corrupt the text.
+			echo $body; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Sent as plain text with nosniff, so there is no HTML to escape; escaping would corrupt the text.
 		}
 		exit;
 	}
 
-	public static function serve() {
-		$s = TextTwin_Settings::get();
+	/** The footer line added under every clean copy. */
+	public static function footer( $s ) {
+		return "\n---\n\nFull list of " . $s['item_label_plural'] . ': ' . $s['list_url'] . "\n";
+	}
+
+	/**
+	 * Spots a request for one of TextTwin's addresses and points WordPress at the matching
+	 * post (or the home page for the lists), so access rules for that content apply as usual.
+	 * The answer itself is sent later, in respond().
+	 *
+	 * @param WP $wp The request.
+	 */
+	public static function detect( $wp ) {
+		self::$route = null;
+		$s           = TextTwin_Settings::get();
 		if ( empty( $s['enabled'] ) ) {
 			return;
 		}
-		$path     = strtolower( self::request_path() );
-		$is_index = ( '/llms.txt' === $path );
-		$is_full  = ( '/llms-full.txt' === $path && $s['full_file'] );
-		$is_guide = (bool) preg_match( '#^/' . preg_quote( $s['guides_dir'], '#' ) . '/([^/]+)\.txt$#', $path, $m );
-		if ( ! $is_index && ! $is_full && ! $is_guide ) {
-			self::serve_markdown( $path, $s );
+		$path  = strtolower( self::request_path() );
+		$route = null;
+		$post  = null;
+		if ( ( '/llms.txt' === $path && '' === $s['index_owner'] ) || '/' . $s['guides_dir'] . '.txt' === $path ) {
+			// llms.txt is only answered when no other plugin or real file already does; TextTwin's own list is always here.
+			$route = array( 'kind' => 'index' );
+		} elseif ( '/llms-full.txt' === $path && $s['full_file'] ) {
+			$route = array( 'kind' => 'full' );
+		} elseif ( preg_match( '#^/' . preg_quote( $s['guides_dir'], '#' ) . '/([^/]+)\.txt$#', $path, $m ) ) {
+			$key   = sanitize_title( rawurldecode( $m[1] ) );
+			$route = array(
+				'kind' => 'guide',
+				'key'  => $key,
+			);
+			$keys  = get_transient( TextTwin_Builder::KEYS );
+			$id    = ( is_array( $keys ) && '' !== $key ) ? array_search( $key, $keys, true ) : false;
+			$post  = ( false !== $id ) ? get_post( (int) $id ) : null;
+		} elseif ( '.md' === substr( $path, -3 ) && get_option( 'permalink_structure' ) ) {
+			// The llms.txt spec's Markdown copies: a page's own address with .md added (/docs/page.md or /docs/page/index.md).
+			$page = preg_replace( '#(?:/index)?\.md$#', '', $path );
+			if ( '' === $page || '/' === $page ) {
+				return;
+			}
+			$id   = url_to_postid( home_url( user_trailingslashit( $page ) ) );
+			$post = $id ? get_post( $id ) : null;
+			if ( ! TextTwin_Builder::is_eligible( $post, $s ) ) {
+				return;
+			}
+			$route = array( 'kind' => 'md' );
+		}
+		if ( null === $route ) {
 			return;
 		}
+		$route['post'] = ( $post instanceof WP_Post ) ? $post : null;
+		self::$route   = $route;
+		$wp->query_vars = $route['post'] ? array(
+			'p'         => $route['post']->ID,
+			'post_type' => $route['post']->post_type,
+		) : array();
+		// This address must never be redirected to a "proper" page address.
+		add_filter( 'redirect_canonical', '__return_false', 99 );
+		add_filter( 'pll_redirect_home', '__return_false', 99 );
+	}
+
+	/** Sends the text for the address found in detect(). */
+	public static function respond() {
+		$route = self::$route;
+		if ( null === $route ) {
+			return;
+		}
+		$s = TextTwin_Settings::get();
 		try {
-			if ( $is_index ) {
+			if ( 'index' === $route['kind'] ) {
 				$data = TextTwin_Builder::data();
 				self::send( $data['index'], false );
 			}
-			if ( $is_full ) {
+			if ( 'full' === $route['kind'] ) {
 				$data = TextTwin_Builder::data();
 				self::send( $data['full'], true );
 			}
-			$key  = sanitize_title( rawurldecode( $m[1] ) );
-			$text = ( '' !== $key ) ? TextTwin_Builder::guide( $key ) : null;
-			$list = 'Full list of ' . $s['item_label_plural'] . ': ' . home_url( '/llms.txt' );
-			if ( null !== $text ) {
-				self::send( $text . "\n---\n\n" . $list . "\n", true );
+			if ( 'md' === $route['kind'] ) {
+				$text = self::copy_of( $route['post'] );
+				if ( null !== $text ) {
+					self::$original = (string) get_permalink( $route['post'] );
+					self::send( $text . self::footer( $s ), true, 200, 'text/markdown' );
+				}
+				self::send( "Not found.\n" . self::footer( $s ), true, 404, 'text/markdown' );
 			}
-			self::send( "Not found.\n\n" . $list . "\n", true, 404 );
+			$text = ( '' !== $route['key'] ) ? TextTwin_Builder::guide( $route['key'] ) : null;
+			if ( null !== $text ) {
+				$keys           = get_transient( TextTwin_Builder::KEYS );
+				$id             = is_array( $keys ) ? array_search( $route['key'], $keys, true ) : false;
+				self::$original = ( false !== $id ) ? (string) get_permalink( (int) $id ) : '';
+				self::send( $text . self::footer( $s ), true );
+			}
+			self::send( "Not found.\n" . self::footer( $s ), true, 404 );
 		} catch ( \Throwable $e ) {
 			self::send( "This file is temporarily unavailable. Please try again shortly.\n", true, 503 );
 		}
 	}
 
-	/**
-	 * The llms.txt spec's Markdown copies: a page's own address with .md added
-	 * (/docs/page.md, or /docs/page/index.md) returns its text twin as Markdown.
-	 * Addresses that are not an included page are left for WordPress to handle.
-	 */
-	public static function serve_markdown( $path, $s ) {
-		if ( '.md' !== substr( $path, -3 ) || ! get_option( 'permalink_structure' ) ) {
-			return;
+	/** The clean copy of one post, or null. */
+	public static function copy_of( $post ) {
+		$data = TextTwin_Builder::data();
+		$key  = array_search( (int) $post->ID, array_map( 'intval', (array) $data['keys'] ), true );
+		return ( false !== $key ) ? TextTwin_Builder::guide( (string) $key ) : null;
+	}
+
+	/** The address of the current page's clean copy, or '' when it has none. */
+	public static function own_copy_url( $s ) {
+		if ( ! $s['post_types'] || ! is_singular( $s['post_types'] ) ) {
+			return '';
 		}
-		$page = preg_replace( '#(?:/index)?\.md$#', '', $path );
-		if ( '' === $page || '/' === $page ) {
-			return;
+		$post = get_queried_object();
+		if ( ! TextTwin_Builder::is_eligible( $post, $s ) ) {
+			return '';
 		}
+		// Use the small lookup list; before the first build, the post's own slug is the file name.
+		$key = TextTwin_Builder::key_for( $post->ID );
+		if ( '' === $key && false === get_transient( TextTwin_Builder::KEYS ) ) {
+			$key = (string) $post->post_name;
+		}
+		return ( '' !== $key ) ? home_url( '/' . $s['guides_dir'] . '/' . $key . '.txt' ) : '';
+	}
+
+	/** On included pages, a Link header pointing to the clean copy. It is the same for every visitor, so it is safe with any cache. */
+	public static function link_header() {
 		try {
-			$post_id = url_to_postid( home_url( user_trailingslashit( $page ) ) );
-			$post    = $post_id ? get_post( $post_id ) : null;
+			$s = TextTwin_Settings::get();
+			if ( empty( $s['enabled'] ) || empty( $s['head_links'] ) || headers_sent() ) {
+				return;
+			}
+			$own = self::own_copy_url( $s );
+			if ( '' !== $own ) {
+				header( 'Link: <' . esc_url_raw( $own ) . '>; rel="alternate"; type="text/plain"', false );
+			}
+		} catch ( \Throwable $e ) {
+			return;
+		}
+	}
+
+	/**
+	 * Whether the visitor asked for plain text (Markdown) ahead of a web page. Browsers
+	 * never ask for it; some AI tools, such as Claude Code and Cursor, do. Nothing is
+	 * guessed from the visitor's name: only what it asks for counts.
+	 *
+	 * @param string $accept The Accept header.
+	 */
+	public static function wants_markdown( $accept ) {
+		$best_md   = -1.0;
+		$best_html = -1.0;
+		$pos_md    = PHP_INT_MAX;
+		$pos_html  = PHP_INT_MAX;
+		foreach ( explode( ',', strtolower( (string) $accept ) ) as $pos => $part ) {
+			$bits = explode( ';', $part );
+			$type = trim( (string) array_shift( $bits ), " \t" );
+			$q    = 1.0;
+			foreach ( $bits as $param ) {
+				$param = str_replace( array( ' ', "\t" ), '', $param );
+				if ( 0 === strpos( $param, 'q=' ) ) {
+					$q = max( 0.0, min( 1.0, (float) substr( $param, 2 ) ) );
+				}
+			}
+			if ( in_array( $type, array( 'text/markdown', 'text/x-markdown' ), true ) && $q > $best_md ) {
+				$best_md = $q;
+				$pos_md  = min( $pos_md, $pos );
+			} elseif ( in_array( $type, array( 'text/html', 'application/xhtml+xml', 'text/*' ), true ) && $q > $best_html ) {
+				$best_html = $q;
+				$pos_html  = min( $pos_html, $pos );
+			}
+		}
+		if ( $best_md <= 0 ) {
+			return false;
+		}
+		return ( $best_md > $best_html ) || ( $best_md === $best_html && $pos_md < $pos_html );
+	}
+
+	/**
+	 * Optional: on an included page, a visitor that asks for plain text gets the clean copy
+	 * at the page's normal address. Everyone else gets the normal page, untouched.
+	 *
+	 * Off by default. Some server and CDN caches ignore the "do not store" headers and do not
+	 * tell visitors apart by what they ask for; on those, the copy could be stored and shown to
+	 * people. Turn it on with the texttwin_settings filter (answer_markdown => 1) only when the
+	 * site's caching is known to respect Cache-Control.
+	 */
+	public static function negotiate() {
+		try {
+			$accept = isset( $_SERVER['HTTP_ACCEPT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_ACCEPT'] ) ) : '';
+			if ( '' === $accept || false === stripos( $accept, 'markdown' ) || ! self::wants_markdown( $accept ) ) {
+				return;
+			}
+			$s = TextTwin_Settings::get();
+			if ( empty( $s['enabled'] ) || empty( $s['answer_markdown'] ) || headers_sent() || ! $s['post_types'] || ! is_singular( $s['post_types'] ) || is_preview() || is_feed() || is_embed() ) {
+				return;
+			}
+			$post = get_queried_object();
 			if ( ! TextTwin_Builder::is_eligible( $post, $s ) ) {
 				return;
 			}
-			$data = TextTwin_Builder::data();
-			$key  = array_search( (int) $post->ID, array_map( 'intval', (array) $data['keys'] ), true );
-			$text = ( false !== $key ) ? TextTwin_Builder::guide( (string) $key ) : null;
+			$text = self::copy_of( $post );
 			if ( null !== $text ) {
-				self::send( $text . "\n---\n\nFull list of " . $s['item_label_plural'] . ': ' . home_url( '/llms.txt' ) . "\n", true, 200, 'text/markdown' );
+				self::send( $text . self::footer( $s ), true, 200, 'text/markdown', get_permalink( $post ) );
 			}
 		} catch ( \Throwable $e ) {
 			return;
@@ -136,21 +314,12 @@ class TextTwin_Server {
 			if ( empty( $s['enabled'] ) || ( empty( $s['head_links'] ) && empty( $s['head_notice'] ) ) ) {
 				return;
 			}
-			$own = '';
-			if ( $s['post_types'] && is_singular( $s['post_types'] ) ) {
-				$post = get_queried_object();
-				if ( TextTwin_Builder::is_eligible( $post, $s ) ) {
-					// Use the cached file names when available; never rebuild everything during a page view.
-					$data = get_transient( TextTwin_Builder::CACHE );
-					$keys = ( is_array( $data ) && isset( $data['keys'] ) && is_array( $data['keys'] ) ) ? array_flip( $data['keys'] ) : array();
-					$key  = isset( $keys[ $post->ID ] ) ? $keys[ $post->ID ] : (string) $post->post_name;
-					if ( '' !== $key ) {
-						$own = home_url( '/' . $s['guides_dir'] . '/' . $key . '.txt' );
-					}
-				}
-			}
+			$own = self::own_copy_url( $s );
 			if ( $s['head_links'] ) {
 				echo "\n" . '<link rel="alternate" type="text/plain" href="' . esc_url( home_url( '/llms.txt' ) ) . '" title="' . esc_attr( $s['title'] . ' LLM index' ) . '" />' . "\n";
+				if ( home_url( '/llms.txt' ) !== $s['list_url'] ) {
+					echo '<link rel="alternate" type="text/plain" href="' . esc_url( $s['list_url'] ) . '" title="' . esc_attr( $s['title'] . ' plain text page list' ) . '" />' . "\n";
+				}
 				if ( $s['full_file'] ) {
 					echo '<link rel="alternate" type="text/plain" href="' . esc_url( home_url( '/llms-full.txt' ) ) . '" title="' . esc_attr( $s['title'] . ' full text' ) . '" />' . "\n";
 				}
@@ -164,15 +333,19 @@ class TextTwin_Server {
 				$notice[] = 'Plain text versions of every ' . $s['title'] . ' ' . $s['item_label'] . ' are available.';
 				if ( '' !== $own ) {
 					$notice[] = 'This ' . $s['item_label'] . ' as plain text: ' . $own;
+					if ( ! empty( $s['answer_markdown'] ) ) {
+						$notice[] = 'Request this page with an Accept: text/markdown header to get the same plain text at this address.';
+					}
 				}
 				$notice[] = 'Each ' . $s['item_label'] . ' has a plain text version at ' . home_url( '/' . $s['guides_dir'] . '/' ) . '[slug].txt, where [slug] is the last part of its web address.';
-				$notice[] = 'Index of all ' . $s['item_label_plural'] . ': ' . home_url( '/llms.txt' );
+				$notice[] = 'List of all ' . $s['item_label_plural'] . ': ' . $s['list_url'];
 				if ( $s['full_file'] ) {
 					$notice[] = 'All ' . $s['item_label_plural'] . ' in one file: ' . home_url( '/llms-full.txt' );
 				}
 				echo "<!--\n";
 				foreach ( $notice as $line ) {
-					echo '  ' . esc_html( str_replace( '--', '- -', $line ) ) . "\n";
+					// esc_html turns ">" into "&gt;", so no line can close the comment early.
+					echo '  ' . esc_html( $line ) . "\n";
 				}
 				echo "-->\n";
 			}
