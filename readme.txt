@@ -4,7 +4,7 @@ Tags: llms.txt, markdown, ai seo, ai agents, geo
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.2
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -23,7 +23,7 @@ Your SEO plugin can already make an llms.txt list of your pages. TextTwin does t
 = How AI tools get the clean copy =
 
 * **A note in each page**: every included page carries a short "LLM/AI Agent Notice", alternate links and a Link header, all pointing AI tools to its clean copy.
-* **A hidden note for AI chat tools**: ChatGPT and Gemini skip the page head, so each page also ends with a short note that only AI tools read. It is hidden from people and gives the exact address of the page's clean copy.
+* **A hidden note for AI chat tools**: ChatGPT and Gemini skip the page head, so each page also carries a short note at the top of its body that only AI tools read. It is hidden from people and gives the exact address of the page's clean copy.
 * **Fixed addresses**: each copy is also at /llms-guides/page-slug.txt and at the page's own address with .md added, as the llms.txt standard suggests.
 * **A list of every page**: an llms.txt index, grouped into sections with a one-line summary for each item, plus llms-full.txt with everything in one file.
 
@@ -74,7 +74,7 @@ A clean text copy of every page you include, built from the page itself. For exa
 
 = How does an AI tool know the clean copy exists? =
 
-Every included page points to its copy in four places: a short note in the page's code, an alternate link, a Link header and a hidden note at the end of the page that only AI tools read. AI tools can also find every copy through the llms.txt list.
+Every included page points to its copy in four places: a short note in the page's code, an alternate link, a Link header and a hidden note in the page body that only AI tools read. AI tools can also find every copy through the llms.txt list.
 
 = Do I need to turn off the llms.txt feature in Yoast SEO or Rank Math? =
 
@@ -122,6 +122,9 @@ No. TextTwin only answers visitors to your own site. It never contacts an outsid
 
 == Changelog ==
 
+= 1.2.1 =
+* The note for AI tools now sits at the top of the page body, so AI tools read it before the page itself, and it asks them more clearly to use the clean copy. Themes that do not support this get it at the end of the page, as before. Nothing changes for visitors or for your layout.
+
 = 1.2.0 =
 * Each included page now ends with a short note that only AI tools read, with the exact address of its clean copy. People never see it. ChatGPT and Gemini skip the page head, where the other pointers live, and only open addresses they can see written out, so this lets them find the clean copy on their own.
 
@@ -138,6 +141,9 @@ No. TextTwin only answers visitors to your own site. It never contacts an outsid
 * First public release.
 
 == Upgrade Notice ==
+
+= 1.2.1 =
+AI tools now see the note about each page's clean copy before they read the page. Nothing changes for your visitors.
 
 = 1.2.0 =
 Helps ChatGPT and Gemini find each page's clean copy on their own, with a short note that only AI tools read. Nothing changes for your visitors.

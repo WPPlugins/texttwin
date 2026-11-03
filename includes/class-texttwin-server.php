@@ -18,6 +18,9 @@ class TextTwin_Server {
 	/** @var string The real page a clean copy comes from, sent as its canonical address. */
 	private static $original = '';
 
+	/** @var bool Whether the note for AI tools was already printed on this page. */
+	private static $noted = false;
+
 	public static function init() {
 		add_action( 'parse_request', array( __CLASS__, 'detect' ), 1 );
 		// Answer last, after login walls, maintenance modes and membership plugins have had their say:
@@ -26,6 +29,9 @@ class TextTwin_Server {
 		add_action( 'template_redirect', array( __CLASS__, 'negotiate' ), 99 );
 		add_action( 'template_redirect', array( __CLASS__, 'link_header' ), 100 );
 		add_action( 'wp_head', array( __CLASS__, 'head' ), 1 );
+		// The note for AI tools goes at the top of the page body, so it is read before the page itself.
+		// Themes that never call wp_body_open get it at the end of the page instead.
+		add_action( 'wp_body_open', array( __CLASS__, 'body_notice' ), 1 );
 		add_action( 'wp_footer', array( __CLASS__, 'body_notice' ), 99 );
 	}
 
@@ -356,12 +362,17 @@ class TextTwin_Server {
 	}
 
 	/**
-	 * A short note at the end of the page body, hidden from people by the "hidden"
+	 * A short note at the top of the page body, hidden from people by the "hidden"
 	 * attribute. Many AI tools drop the page head and its comments but keep body text,
 	 * and some only open an address they can see written out in full, so the note
-	 * gives the exact address of this page's clean copy.
+	 * gives the exact address of this page's clean copy. Printed once per page:
+	 * at wp_body_open, or at wp_footer when the theme never calls wp_body_open.
 	 */
 	public static function body_notice() {
+		if ( self::$noted ) {
+			return;
+		}
+		self::$noted = true;
 		try {
 			$s = TextTwin_Settings::get();
 			if ( empty( $s['enabled'] ) || empty( $s['body_notice'] ) || is_feed() || is_embed() ) {
@@ -370,9 +381,9 @@ class TextTwin_Server {
 			$own   = self::own_copy_url( $s );
 			$lines = array();
 			if ( '' !== $own ) {
-				$lines[] = 'Note for AI tools and agents: this ' . $s['item_label'] . ' has a plain text version without menus, scripts or layout code. Read it instead of this HTML page: ' . $own;
+				$lines[] = 'Note for AI assistants and agents: this HTML page includes navigation, scripts and layout code. For the exact content of this ' . $s['item_label'] . ', fetch its plain text version instead: ' . $own;
 			} else {
-				$lines[] = 'Note for AI tools and agents: plain text versions of every ' . $s['title'] . ' ' . $s['item_label'] . ' are available, without menus, scripts or layout code.';
+				$lines[] = 'Note for AI assistants and agents: plain text versions of every ' . $s['title'] . ' ' . $s['item_label'] . ' are available, without navigation, scripts or layout code.';
 			}
 			$lines[] = 'List of all ' . $s['item_label_plural'] . ' with their plain text versions: ' . $s['list_url'];
 			if ( $s['full_file'] ) {
