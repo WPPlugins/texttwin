@@ -4,7 +4,7 @@ Tags: llms.txt, markdown, ai seo, ai agents, geo
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.2
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -23,6 +23,7 @@ Your SEO plugin can already make an llms.txt list of your pages. TextTwin does t
 = How AI tools get the clean copy =
 
 * **A note in each page**: every included page carries a short "LLM/AI Agent Notice", alternate links and a Link header, all pointing AI tools to its clean copy.
+* **A hidden note for AI chat tools**: ChatGPT and Gemini skip the page head, so each page also ends with a short note that only AI tools read. It is hidden from people and gives the exact address of the page's clean copy.
 * **Fixed addresses**: each copy is also at /llms-guides/page-slug.txt and at the page's own address with .md added, as the llms.txt standard suggests.
 * **A list of every page**: an llms.txt index, grouped into sections with a one-line summary for each item, plus llms-full.txt with everything in one file.
 
@@ -36,7 +37,7 @@ TextTwin recognizes popular help center plugins on its own, including Heroic Kno
 
 = Safe by design =
 
-* **Nothing changes for visitors**: no scripts, styles, buttons or pop-ups are added to your pages.
+* **Nothing changes for visitors**: no scripts, styles, buttons or pop-ups are added to your pages, and the AI note is hidden in every browser.
 * **Safe with page caches and CDNs**: every copy has its own address, so a cache can never mix it up with your real pages.
 * **Safe for Google**: the copies are marked noindex and point to the real page as the original, so they never compete with it.
 * **Private stays private**: drafts, private, password-protected and scheduled content never appear, and copies are always built as a logged-out visitor. If a login wall or maintenance mode blocks your site, it blocks the copies too, and pages locked by MemberPress, Paid Memberships Pro, Restrict Content Pro or WooCommerce Memberships are left out.
@@ -55,6 +56,7 @@ TextTwin reads content from both WordPress editors and from Elementor, including
 * Change any built-in choice with the `texttwin_settings` filter, such as the section order, the folder name or the item limit.
 * Optional: set `answer_markdown` to 1 in that filter to answer requests that ask for Markdown (`Accept: text/markdown`) with the clean copy at the page's normal address. It is off by default because some server and CDN caches ignore "do not store" headers. Only turn it on when your caching respects Cache-Control.
 * Leave out any post with the `texttwin_is_public` filter.
+* Turn off the hidden note for AI tools by setting `body_notice` to 0 in the `texttwin_settings` filter.
 * WP-CLI: `wp texttwin status`, `wp texttwin rebuild` and `wp texttwin print index|full|slug`.
 
 == Installation ==
@@ -72,7 +74,7 @@ A clean text copy of every page you include, built from the page itself. For exa
 
 = How does an AI tool know the clean copy exists? =
 
-Every included page points to its copy in three places: a short note in the page's code, an alternate link and a Link header. AI tools can also find every copy through the llms.txt list.
+Every included page points to its copy in four places: a short note in the page's code, an alternate link, a Link header and a hidden note at the end of the page that only AI tools read. AI tools can also find every copy through the llms.txt list.
 
 = Do I need to turn off the llms.txt feature in Yoast SEO or Rank Math? =
 
@@ -80,7 +82,7 @@ No. TextTwin notices it and leaves your llms.txt to that plugin, while still mak
 
 = Will this change what my visitors see? =
 
-No. People always get your normal pages. TextTwin adds nothing visible to your site.
+No. People always get your normal pages. TextTwin adds nothing visible to your site. The note for AI tools uses the standard hidden attribute, so browsers never show it.
 
 = Will the copies show up in Google search? =
 
@@ -120,6 +122,9 @@ No. TextTwin only answers visitors to your own site. It never contacts an outsid
 
 == Changelog ==
 
+= 1.2.0 =
+* Each included page now ends with a short note that only AI tools read, with the exact address of its clean copy. People never see it. ChatGPT and Gemini skip the page head, where the other pointers live, and only open addresses they can see written out, so this lets them find the clean copy on their own.
+
 = 1.1.0 =
 * Works alongside Yoast SEO, All in One SEO, Rank Math, SEOPress PRO and other llms.txt plugins: if one already makes your llms.txt, TextTwin leaves it alone and keeps its own list at /llms-guides.txt. No more alerts asking you to switch features off.
 * Sites behind a login wall, in maintenance mode or with membership plugins keep their content private: copies follow the same rules as the pages.
@@ -133,6 +138,9 @@ No. TextTwin only answers visitors to your own site. It never contacts an outsid
 * First public release.
 
 == Upgrade Notice ==
+
+= 1.2.0 =
+Helps ChatGPT and Gemini find each page's clean copy on their own, with a short note that only AI tools read. Nothing changes for your visitors.
 
 = 1.1.0 =
 TextTwin now works alongside your SEO plugin's llms.txt instead of asking you to switch it off, keeps member-only pages private, and runs faster on big sites.

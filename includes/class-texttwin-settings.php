@@ -147,6 +147,7 @@ class TextTwin_Settings {
 			'full_file'         => 1,
 			'head_links'        => 1,
 			'head_notice'       => 1,
+			'body_notice'       => 1,
 			'noindex'           => 1,
 			'skip_seo_noindex'  => 1,
 			'extra_links'       => array(),
@@ -205,7 +206,8 @@ class TextTwin_Settings {
 		$s['cache_hours']   = max( 1, min( 168, (int) $s['cache_hours'] ) );
 		$s['browser_cache'] = max( 0, min( 86400, (int) $s['browser_cache'] ) );
 		$s['answer_markdown'] = empty( $s['answer_markdown'] ) ? 0 : 1;
-		$order = array();
+		$s['body_notice']     = empty( $s['body_notice'] ) ? 0 : 1;
+		$order                = array();
 		foreach ( self::lines( $s['section_order'] ) as $slug ) {
 			$slug = sanitize_title( $slug );
 			if ( '' !== $slug && ! in_array( $slug, $order, true ) ) {

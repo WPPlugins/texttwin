@@ -26,6 +26,7 @@ class TextTwin_Server {
 		add_action( 'template_redirect', array( __CLASS__, 'negotiate' ), 99 );
 		add_action( 'template_redirect', array( __CLASS__, 'link_header' ), 100 );
 		add_action( 'wp_head', array( __CLASS__, 'head' ), 1 );
+		add_action( 'wp_footer', array( __CLASS__, 'body_notice' ), 99 );
 	}
 
 	/** The request path relative to the site's home folder, or '' when it is outside it. */
@@ -349,6 +350,40 @@ class TextTwin_Server {
 				}
 				echo "-->\n";
 			}
+		} catch ( \Throwable $e ) {
+			return;
+		}
+	}
+
+	/**
+	 * A short note at the end of the page body, hidden from people by the "hidden"
+	 * attribute. Many AI tools drop the page head and its comments but keep body text,
+	 * and some only open an address they can see written out in full, so the note
+	 * gives the exact address of this page's clean copy.
+	 */
+	public static function body_notice() {
+		try {
+			$s = TextTwin_Settings::get();
+			if ( empty( $s['enabled'] ) || empty( $s['body_notice'] ) || is_feed() || is_embed() ) {
+				return;
+			}
+			$own   = self::own_copy_url( $s );
+			$lines = array();
+			if ( '' !== $own ) {
+				$lines[] = 'Note for AI tools and agents: this ' . $s['item_label'] . ' has a plain text version without menus, scripts or layout code. Read it instead of this HTML page: ' . $own;
+			} else {
+				$lines[] = 'Note for AI tools and agents: plain text versions of every ' . $s['title'] . ' ' . $s['item_label'] . ' are available, without menus, scripts or layout code.';
+			}
+			$lines[] = 'List of all ' . $s['item_label_plural'] . ' with their plain text versions: ' . $s['list_url'];
+			if ( $s['full_file'] ) {
+				$lines[] = 'All ' . $s['item_label_plural'] . ' in one file: ' . home_url( '/llms-full.txt' );
+			}
+			// A div, not an aside: older themes reset aside to display: block, which would undo "hidden".
+			echo "\n" . '<div hidden aria-hidden="true" data-ai-only="true" data-no-human-visibility="true">' . "\n";
+			foreach ( $lines as $line ) {
+				echo esc_html( $line ) . "<br>\n";
+			}
+			echo "</div>\n";
 		} catch ( \Throwable $e ) {
 			return;
 		}
