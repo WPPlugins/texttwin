@@ -4,7 +4,7 @@ Tags: llms.txt, markdown, ai seo, ai agents, geo
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.2
-Stable tag: 1.2.2
+Stable tag: 1.2.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,6 +43,7 @@ TextTwin recognizes popular help center plugins on its own, including Heroic Kno
 * **Private stays private**: drafts, private, password-protected and scheduled content never appear, and copies are always built as a logged-out visitor. If a login wall or maintenance mode blocks your site, it blocks the copies too, and pages locked by MemberPress, Paid Memberships Pro, Restrict Content Pro or WooCommerce Memberships are left out.
 * **Light on your site**: no files are written. Copies are built on request and kept in one small compressed cache, which never loads on normal page views.
 * **Clean removal**: deleting the plugin removes everything it stored, including its settings and cache.
+* **Email addresses stay hidden**: addresses in your content are replaced with "[email protected]" in the copies, the way Cloudflare protects them on your pages, so bots reading the copies cannot collect them.
 * **Nothing sent anywhere**: TextTwin never contacts an outside service.
 
 = Simple to set up =
@@ -57,6 +58,7 @@ TextTwin reads content from both WordPress editors and from Elementor, including
 * Optional: set `answer_markdown` to 1 in that filter to answer requests that ask for Markdown (`Accept: text/markdown`) with the clean copy at the page's normal address. It is off by default because some server and CDN caches ignore "do not store" headers. Only turn it on when your caching respects Cache-Control.
 * Leave out any post with the `texttwin_is_public` filter.
 * Turn off the hidden note for AI tools by setting `body_notice` to 0 in the `texttwin_settings` filter.
+* Keep email addresses in the copies by setting `hide_emails` to 0 in the same filter.
 * WP-CLI: `wp texttwin status`, `wp texttwin rebuild` and `wp texttwin print index|full|slug`.
 
 == Installation ==
@@ -122,6 +124,9 @@ No. TextTwin only answers visitors to your own site. It never contacts an outsid
 
 == Changelog ==
 
+= 1.2.3 =
+* Email addresses in the plain text copies are now replaced with "[email protected]", the way Cloudflare's email protection hides them on the HTML pages. Before, a bot could collect addresses from the copies that the pages kept hidden. Developers can turn this off with `hide_emails` in the `texttwin_settings` filter.
+
 = 1.2.2 =
 * The plain text copies no longer send a canonical header that points to the HTML page. Some AI tools followed it and skipped the copy, even though they could read llms-full.txt. The copies stay noindex, and each one still names its page as the source.
 
@@ -144,6 +149,9 @@ No. TextTwin only answers visitors to your own site. It never contacts an outsid
 * First public release.
 
 == Upgrade Notice ==
+
+= 1.2.3 =
+Hides email addresses in the plain text copies, so bots cannot collect them there. Nothing changes for visitors.
 
 = 1.2.2 =
 Helps ChatGPT and other AI tools open each page's plain text copy instead of skipping it. Nothing changes for visitors or search results.

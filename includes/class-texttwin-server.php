@@ -96,11 +96,36 @@ class TextTwin_Server {
 				header( 'X-Robots-Tag: noindex' );
 			}
 		}
+		if ( ! empty( $s['hide_emails'] ) ) {
+			$body = self::hide_emails( $body );
+		}
 		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_key( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
 		if ( 'HEAD' !== $method ) {
 			echo $body; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Sent as plain text with nosniff, so there is no HTML to escape; escaping would corrupt the text.
 		}
 		exit;
+	}
+
+	/**
+	 * Replaces email addresses with "[email protected]", the way Cloudflare's email
+	 * protection does on the HTML pages, so bots reading the plain text cannot collect
+	 * addresses the pages hide from them. An email link keeps its words; a link whose
+	 * words are the address itself becomes the placeholder. File names such as
+	 * logo@2x.png are left alone.
+	 *
+	 * @param string $text Text about to be sent.
+	 */
+	public static function hide_emails( $text ) {
+		$hidden = '[email protected]';
+		// [words](mailto:address) keeps only its words.
+		$text = preg_replace( '/\[([^\]\n]*)\]\(mailto:[^)\s]*\)/i', '$1', (string) $text );
+		$text = preg_replace( '/mailto:(?=[A-Za-z0-9._%+\-]+@)/i', '', (string) $text );
+		$text = preg_replace(
+			'/(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]*[A-Za-z0-9_%+\-]@(?:[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?\.)+(?!(?i:png|jpe?g|gif|webp|svg|avif|bmp|ico|pdf|css|js)\b)[A-Za-z]{2,24}\b/',
+			$hidden,
+			(string) $text
+		);
+		return is_string( $text ) ? $text : '';
 	}
 
 	/** The footer line added under every clean copy. */

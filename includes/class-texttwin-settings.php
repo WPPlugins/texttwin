@@ -148,6 +148,7 @@ class TextTwin_Settings {
 			'head_links'        => 1,
 			'head_notice'       => 1,
 			'body_notice'       => 1,
+			'hide_emails'       => 1,
 			'noindex'           => 1,
 			'skip_seo_noindex'  => 1,
 			'extra_links'       => array(),
@@ -207,6 +208,7 @@ class TextTwin_Settings {
 		$s['browser_cache'] = max( 0, min( 86400, (int) $s['browser_cache'] ) );
 		$s['answer_markdown'] = empty( $s['answer_markdown'] ) ? 0 : 1;
 		$s['body_notice']     = empty( $s['body_notice'] ) ? 0 : 1;
+		$s['hide_emails']     = empty( $s['hide_emails'] ) ? 0 : 1;
 		$order                = array();
 		foreach ( self::lines( $s['section_order'] ) as $slug ) {
 			$slug = sanitize_title( $slug );
