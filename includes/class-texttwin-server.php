@@ -15,9 +15,6 @@ class TextTwin_Server {
 	/** @var array|null The text address this request asked for, found while WordPress reads the request. */
 	private static $route = null;
 
-	/** @var string The real page a clean copy comes from, sent as its canonical address. */
-	private static $original = '';
-
 	/** @var bool Whether the note for AI tools was already printed on this page. */
 	private static $noted = false;
 
@@ -82,12 +79,10 @@ class TextTwin_Server {
 			status_header( $status );
 			header( 'Content-Type: ' . $type . '; charset=utf-8' );
 			header( 'X-Content-Type-Options: nosniff' );
-			// WordPress adds REST API and shortlink headers for the page behind a copy; a text file needs only its original.
+			// WordPress adds REST API and shortlink headers for the page behind a copy; a text file needs none.
+			// No canonical header either: noindex already keeps copies out of search, the two together send
+			// mixed signals, and AI fetchers that follow a canonical skip the copy for the HTML page.
 			header_remove( 'Link' );
-			$original = ( '' !== $page ) ? $page : self::$original;
-			if ( 200 === $status && '' !== $original ) {
-				header( 'Link: <' . esc_url_raw( $original ) . '>; rel="canonical"' );
-			}
 			if ( '' !== $page ) {
 				header( 'Cache-Control: private, no-store, max-age=0' );
 				header( 'X-LiteSpeed-Cache-Control: no-cache' );
@@ -189,16 +184,12 @@ class TextTwin_Server {
 			if ( 'md' === $route['kind'] ) {
 				$text = self::copy_of( $route['post'] );
 				if ( null !== $text ) {
-					self::$original = (string) get_permalink( $route['post'] );
 					self::send( $text . self::footer( $s ), true, 200, 'text/markdown' );
 				}
 				self::send( "Not found.\n" . self::footer( $s ), true, 404, 'text/markdown' );
 			}
 			$text = ( '' !== $route['key'] ) ? TextTwin_Builder::guide( $route['key'] ) : null;
 			if ( null !== $text ) {
-				$keys           = get_transient( TextTwin_Builder::KEYS );
-				$id             = is_array( $keys ) ? array_search( $route['key'], $keys, true ) : false;
-				self::$original = ( false !== $id ) ? (string) get_permalink( (int) $id ) : '';
 				self::send( $text . self::footer( $s ), true );
 			}
 			self::send( "Not found.\n" . self::footer( $s ), true, 404 );

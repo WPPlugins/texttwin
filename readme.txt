@@ -4,7 +4,7 @@ Tags: llms.txt, markdown, ai seo, ai agents, geo
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.2
-Stable tag: 1.2.1
+Stable tag: 1.2.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -39,7 +39,7 @@ TextTwin recognizes popular help center plugins on its own, including Heroic Kno
 
 * **Nothing changes for visitors**: no scripts, styles, buttons or pop-ups are added to your pages, and the AI note is hidden in every browser.
 * **Safe with page caches and CDNs**: every copy has its own address, so a cache can never mix it up with your real pages.
-* **Safe for Google**: the copies are marked noindex and point to the real page as the original, so they never compete with it.
+* **Safe for Google**: the copies are marked noindex, so they never compete with your real pages. Each copy names its page as the source.
 * **Private stays private**: drafts, private, password-protected and scheduled content never appear, and copies are always built as a logged-out visitor. If a login wall or maintenance mode blocks your site, it blocks the copies too, and pages locked by MemberPress, Paid Memberships Pro, Restrict Content Pro or WooCommerce Memberships are left out.
 * **Light on your site**: no files are written. Copies are built on request and kept in one small compressed cache, which never loads on normal page views.
 * **Clean removal**: deleting the plugin removes everything it stored, including its settings and cache.
@@ -86,7 +86,7 @@ No. People always get your normal pages. TextTwin adds nothing visible to your s
 
 = Will the copies show up in Google search? =
 
-No. The copies are marked noindex and point to the real page as the original. Your llms.txt list stays visible to search engines.
+No. The copies are marked noindex, so search engines leave them out and keep ranking your real pages. Your llms.txt list stays visible to search engines.
 
 = Is my private content safe? =
 
@@ -122,6 +122,9 @@ No. TextTwin only answers visitors to your own site. It never contacts an outsid
 
 == Changelog ==
 
+= 1.2.2 =
+* The plain text copies no longer send a canonical header that points to the HTML page. Some AI tools followed it and skipped the copy, even though they could read llms-full.txt. The copies stay noindex, and each one still names its page as the source.
+
 = 1.2.1 =
 * The note for AI tools now sits at the top of the page body, so AI tools read it before the page itself, and it asks them more clearly to use the clean copy. Themes that do not support this get it at the end of the page, as before. Nothing changes for visitors or for your layout.
 
@@ -141,6 +144,9 @@ No. TextTwin only answers visitors to your own site. It never contacts an outsid
 * First public release.
 
 == Upgrade Notice ==
+
+= 1.2.2 =
+Helps ChatGPT and other AI tools open each page's plain text copy instead of skipping it. Nothing changes for visitors or search results.
 
 = 1.2.1 =
 AI tools now see the note about each page's clean copy before they read the page. Nothing changes for your visitors.
