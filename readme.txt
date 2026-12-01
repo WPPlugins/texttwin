@@ -4,7 +4,7 @@ Tags: llms.txt, markdown, ai seo, ai agents, geo
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.2
-Stable tag: 1.2.3
+Stable tag: 1.2.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -124,6 +124,9 @@ No. TextTwin only answers visitors to your own site. It never contacts an outsid
 
 == Changelog ==
 
+= 1.2.4 =
+* The Markdown copies at each page's address with .md added are now sent as plain text, the same as the .txt copies. Gemini could not open them before because it rejects files marked as Markdown. The content is unchanged.
+
 = 1.2.3 =
 * Email addresses in the plain text copies are now replaced with "[email protected]", the way Cloudflare's email protection hides them on the HTML pages. Before, a bot could collect addresses from the copies that the pages kept hidden. Developers can turn this off with `hide_emails` in the `texttwin_settings` filter.
 
@@ -149,6 +152,9 @@ No. TextTwin only answers visitors to your own site. It never contacts an outsid
 * First public release.
 
 == Upgrade Notice ==
+
+= 1.2.4 =
+Lets Gemini open the .md copies of your pages. Nothing changes for visitors.
 
 = 1.2.3 =
 Hides email addresses in the plain text copies, so bots cannot collect them there. Nothing changes for visitors.

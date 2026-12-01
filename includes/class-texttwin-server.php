@@ -209,9 +209,10 @@ class TextTwin_Server {
 			if ( 'md' === $route['kind'] ) {
 				$text = self::copy_of( $route['post'] );
 				if ( null !== $text ) {
-					self::send( $text . self::footer( $s ), true, 200, 'text/markdown' );
+					// Sent as text/plain: the text is Markdown either way, and some AI fetchers (Gemini's) reject text/markdown.
+					self::send( $text . self::footer( $s ), true, 200, 'text/plain' );
 				}
-				self::send( "Not found.\n" . self::footer( $s ), true, 404, 'text/markdown' );
+				self::send( "Not found.\n" . self::footer( $s ), true, 404, 'text/plain' );
 			}
 			$text = ( '' !== $route['key'] ) ? TextTwin_Builder::guide( $route['key'] ) : null;
 			if ( null !== $text ) {

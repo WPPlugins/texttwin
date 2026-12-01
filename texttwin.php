@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       TextTwin: AI-Readable Pages, Markdown and llms.txt
  * Description:       Gives every page a clean text copy that AI tools like ChatGPT and Claude can read. Works alongside your SEO plugin's llms.txt.
- * Version:           1.2.3
+ * Version:           1.2.4
  * Requires at least: 6.0
  * Requires PHP:      7.2
  * Author:            Usman
@@ -20,7 +20,7 @@ if ( defined( 'TEXTTWIN_VERSION' ) ) {
 	return;
 }
 
-define( 'TEXTTWIN_VERSION', '1.2.3' );
+define( 'TEXTTWIN_VERSION', '1.2.4' );
 define( 'TEXTTWIN_FILE', __FILE__ );
 define( 'TEXTTWIN_DIR', __DIR__ );
 
