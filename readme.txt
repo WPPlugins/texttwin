@@ -4,7 +4,7 @@ Tags: llms.txt, markdown, ai seo, ai agents, geo
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.2
-Stable tag: 1.2.4
+Stable tag: 1.2.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -124,6 +124,10 @@ No. TextTwin only answers visitors to your own site. It never contacts an outsid
 
 == Changelog ==
 
+= 1.2.5 =
+* The settings page now lists the author's other free plugins, MediaXray and YouWall.
+* After TextTwin has worked for a few days, its settings page asks once for a review. If you choose Maybe later, it asks once more after a month and then never again.
+
 = 1.2.4 =
 * The Markdown copies at each page's address with .md added are now sent as plain text, the same as the .txt copies. Gemini could not open them before because it rejects files marked as Markdown. The content is unchanged.
 
@@ -152,6 +156,9 @@ No. TextTwin only answers visitors to your own site. It never contacts an outsid
 * First public release.
 
 == Upgrade Notice ==
+
+= 1.2.5 =
+Adds a list of the author's other free plugins to the settings page.
 
 = 1.2.4 =
 Lets Gemini open the .md copies of your pages. Nothing changes for visitors.

@@ -1,0 +1,33 @@
+/* TextTwin: review popup and "More plugins" cards */
+.texttwin-ask, .texttwin-apps { --texttwin-brand: #2271b1; --texttwin-brand-dark: #135e96; --texttwin-muted: #646970; --texttwin-line: #e2e4e7; }
+
+.texttwin-ask { width: min(420px, calc(100vw - 32px)); box-sizing: border-box; padding: 32px 28px 24px; border: 0; border-radius: 16px; background: #fff; color: #1d2327; text-align: center; box-shadow: 0 24px 64px rgba(16,24,40,.3); }
+.texttwin-ask::backdrop { background: rgba(15,18,40,.55); }
+.texttwin-ask__stars { display: block; font-size: 30px; line-height: 1; letter-spacing: 4px; color: #f5a623; }
+.texttwin-ask h2 { margin: 14px 0 6px; padding: 0; font-size: 20px; line-height: 1.3; }
+.texttwin-ask h2:focus { outline: none; box-shadow: none; }
+.texttwin-ask p { margin: 0 0 20px; font-size: 14px; line-height: 1.55; color: var(--texttwin-muted); }
+.texttwin-ask .texttwin-ask__yes.button-primary { display: flex; align-items: center; justify-content: center; height: 44px; border-radius: 10px; font-size: 14px; font-weight: 600; background: var(--texttwin-brand); border-color: var(--texttwin-brand); color: #fff; }
+.texttwin-ask .texttwin-ask__yes.button-primary:hover, .texttwin-ask .texttwin-ask__yes.button-primary:focus { background: var(--texttwin-brand-dark); border-color: var(--texttwin-brand-dark); color: #fff; }
+.texttwin-ask .texttwin-ask__later { margin-top: 12px; min-height: 32px; color: var(--texttwin-muted); }
+.texttwin-ask__close { position: absolute; top: 8px; right: 8px; width: 36px; height: 36px; border: 0; border-radius: 8px; background: none; font-size: 22px; line-height: 1; color: var(--texttwin-muted); cursor: pointer; }
+.texttwin-ask__close:hover { background: #f0f0f1; color: #1d2327; }
+
+.texttwin-apps { clear: both; max-width: 980px; margin: 32px 0 20px; }
+.texttwin-apps__head h2 { margin: 0 0 4px; padding: 0; font-size: 18px; }
+.texttwin-apps__head p { margin: 0 0 16px; color: var(--texttwin-muted); }
+.texttwin-apps__list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px; }
+.texttwin-app { display: flex; flex-direction: column; padding: 22px; background: #fff; border: 1px solid var(--texttwin-line); border-radius: 14px; box-shadow: 0 1px 2px rgba(16,24,40,.05); }
+.texttwin-app header { display: flex; align-items: center; gap: 16px; }
+.texttwin-app header img { flex: none; border-radius: 14px; }
+.texttwin-app h3 { margin: 0 0 3px; font-size: 17px; }
+.texttwin-app header p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--texttwin-muted); }
+.texttwin-app ul { flex: 1; margin: 18px 0; padding: 0; list-style: none; }
+.texttwin-app li { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 8px; font-size: 13px; line-height: 1.4; }
+.texttwin-app li svg, .texttwin-app__state svg { flex: none; color: #008a20; margin-top: 1px; }
+.texttwin-app footer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.texttwin-app .button { min-height: 38px; padding: 0 16px; line-height: 36px; border-radius: 9px; font-weight: 600; }
+.texttwin-app .button-primary { background: var(--texttwin-brand); border-color: var(--texttwin-brand); color: #fff; }
+.texttwin-app .button-primary:hover, .texttwin-app .button-primary:focus { background: var(--texttwin-brand-dark); border-color: var(--texttwin-brand-dark); color: #fff; }
+.texttwin-app .button:not(.button-primary) { color: var(--texttwin-brand); border-color: var(--texttwin-brand); }
+.texttwin-app__state { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: #008a20; }

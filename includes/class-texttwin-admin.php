@@ -19,12 +19,19 @@ class TextTwin_Admin {
 		add_action( 'add_meta_boxes', array( __CLASS__, 'add_box' ) );
 		add_action( 'save_post', array( __CLASS__, 'save_box' ), 20, 2 );
 		add_action( 'admin_notices', array( __CLASS__, 'notices' ) );
+		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( TEXTTWIN_FILE ), array( __CLASS__, 'action_links' ) );
 		add_filter( 'plugin_row_meta', array( __CLASS__, 'row_meta' ), 10, 2 );
 	}
 
 	public static function menu() {
 		add_options_page( __( 'TextTwin', 'texttwin' ), __( 'TextTwin', 'texttwin' ), 'manage_options', self::PAGE, array( __CLASS__, 'render' ) );
+	}
+
+	public static function assets( $hook ) {
+		if ( 'settings_page_' . self::PAGE === $hook ) {
+			TextTwin_Promo::assets();
+		}
 	}
 
 	public static function action_links( $links ) {
@@ -244,6 +251,15 @@ class TextTwin_Admin {
 					</tr>
 				</tbody></table>
 			<?php endif; ?>
+
+			<?php
+			TextTwin_Promo::plugins();
+			$pages = is_array( $data ) && isset( $data['count'] ) ? (int) $data['count'] : 0;
+			if ( $s['enabled'] && $pages >= 5 && TextTwin_Promo::working_for_a_while() ) {
+				/* translators: %s: number of pages. */
+				TextTwin_Promo::review_popup( sprintf( _n( 'TextTwin has made an AI-readable copy of %s page on your site.', 'TextTwin has made AI-readable copies of %s pages on your site.', $pages, 'texttwin' ), number_format_i18n( $pages ) ) );
+			}
+			?>
 		</div>
 		<?php
 	}

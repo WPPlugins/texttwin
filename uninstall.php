@@ -17,6 +17,7 @@ function texttwin_uninstall_site() {
 	delete_option( 'texttwin_lock' );
 	delete_transient( 'texttwin_activated' );
 	delete_post_meta_by_key( '_texttwin_exclude' );
+	delete_option( 'texttwin_since' );
 }
 
 if ( is_multisite() ) {
@@ -28,3 +29,5 @@ if ( is_multisite() ) {
 } else {
 	texttwin_uninstall_site();
 }
+
+delete_metadata( 'user', 0, 'texttwin_review', '', true );
