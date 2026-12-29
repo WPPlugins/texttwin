@@ -26,6 +26,7 @@ class TextTwin_Screen {
 	public static function tabs() {
 		return array(
 			'overview' => __( 'Overview', 'texttwin' ),
+			'access'   => __( 'AI Access', 'texttwin' ),
 			'visits'   => __( 'AI Visits', 'texttwin' ),
 			'settings' => __( 'Settings', 'texttwin' ),
 			'plugins'  => __( 'More plugins', 'texttwin' ),
@@ -43,6 +44,10 @@ class TextTwin_Screen {
 		$paths = array(
 			'overview' => '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
 			'visits'   => '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
+			'access'   => '<path d="M12 3l7 3v5c0 4.6-2.9 8.3-7 10-4.1-1.7-7-5.4-7-10V6z"/><path d="m9 12 2.2 2.2L15.5 10"/>',
+			'cross'    => '<path d="M6 6l12 12M18 6L6 18"/>',
+			'alert'    => '<path d="M12 4 3 20h18z"/><path d="M12 10v4M12 17v.01"/>',
+			'wait'     => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 			'settings' => '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
 			'plugins'  => '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/>',
 			'page'     => '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
@@ -254,15 +259,152 @@ class TextTwin_Screen {
 		echo '</ul></div>';
 	}
 
-	/** A number tile. */
-	private static function tile( $icon, $label, $value, $note = '' ) {
-		echo '<div class="tt-tile"><span class="tt-tile__icon">';
-		self::i( $icon, 20 );
-		echo '</span><span class="tt-tile__label">' . esc_html( $label ) . '</span><span class="tt-tile__value">' . esc_html( $value ) . '</span>';
-		if ( '' !== $note ) {
-			echo '<span class="tt-tile__note">' . esc_html( $note ) . '</span>';
+	/** AI visits per week for the last full weeks, as a line. Prints nothing until there are three weeks. */
+	private static function trend_line() {
+		$data  = TextTwin_Visits::data();
+		$weeks = $data['since'] ? min( 10, (int) floor( ( time() - $data['since'] ) / WEEK_IN_SECONDS ) ) : 0;
+		if ( $weeks < 3 ) {
+			return false;
+		}
+		$counts = array();
+		for ( $n = $weeks - 1; $n >= 0; $n-- ) {
+			$counts[] = TextTwin_Visits::totals( 7, 1 + 7 * $n )['total'];
+		}
+		$most = max( $counts );
+		if ( ! $most ) {
+			return false;
+		}
+		$points = array();
+		foreach ( $counts as $n => $count ) {
+			$points[] = round( 4 + 252 * $n / ( $weeks - 1 ), 1 ) . ',' . round( 62 - 52 * $count / $most, 1 );
+		}
+		$last  = explode( ',', end( $points ) );
+		$label = sprintf( /* translators: 1: number of weeks, 2: visits in the first week, 3: visits in the last week */ __( 'AI visits per week over %1$d weeks, from %2$s to %3$s', 'texttwin' ), $weeks, number_format_i18n( $counts[0] ), number_format_i18n( end( $counts ) ) );
+		echo '<figure class="tt-hero__trend"><svg viewBox="0 0 260 68" role="img" aria-label="' . esc_attr( $label ) . '"><polygon points="4,66 ' . esc_attr( implode( ' ', $points ) ) . ' 256,66"/><polyline points="' . esc_attr( implode( ' ', $points ) ) . '"/><circle cx="' . esc_attr( $last[0] ) . '" cy="' . esc_attr( $last[1] ) . '" r="4"/></svg>';
+		/* translators: 1: visits in the first week, 2: visits in the last week */
+		echo '<figcaption><span>' . esc_html( number_format_i18n( $counts[0] ) ) . '</span><span>' . esc_html__( 'AI visits per week', 'texttwin' ) . '</span><strong>' . esc_html( number_format_i18n( end( $counts ) ) ) . '</strong></figcaption></figure>';
+		return true;
+	}
+
+	/**
+	 * One figure with the bars that explain it.
+	 *
+	 * @param string $color  blue, orange, green or purple.
+	 * @param string $number The figure.
+	 * @param string $label  What it counts.
+	 * @param array  $bars   Up to two: array( label, amount for the bar, amount in words ).
+	 * @param string $change Such as "+151%", or ''.
+	 * @param string $note   Shown when there are no bars.
+	 */
+	private static function fact( $color, $number, $label, array $bars, $change = '', $note = '' ) {
+		echo '<div class="tt-fact tt-fact--' . esc_attr( $color ) . '"><div class="tt-fact__top"><span class="tt-fact__number">' . esc_html( $number ) . '</span>';
+		echo '' !== $change ? '<span class="tt-fact__change">' . esc_html( $change ) . '</span>' : '';
+		echo '</div><h3>' . esc_html( $label ) . '</h3>';
+		if ( $bars ) {
+			$most = max( 1, max( array_map( 'intval', array_column( $bars, 1 ) ) ) );
+			echo '<ul class="tt-fact__bars">';
+			foreach ( $bars as $n => $bar ) {
+				echo '<li' . ( $n === count( $bars ) - 1 ? ' class="is-now"' : '' ) . '><span>' . esc_html( $bar[0] ) . '</span><i><b style="width:' . esc_attr( $bar[1] ? max( 1.5, round( $bar[1] / $most * 100, 1 ) ) : 0 ) . '%"></b></i><em>' . esc_html( $bar[2] ) . '</em></li>';
+			}
+			echo '</ul>';
+		} elseif ( '' !== $note ) {
+			echo '<p class="tt-muted">' . esc_html( $note ) . '</p>';
 		}
 		echo '</div>';
+	}
+
+	/** Bars and change for something compared with the period before. */
+	private static function compared( array $part ) {
+		if ( ! $part['days'] || ! ( $part['now'] + $part['was'] ) ) {
+			return array( array(), '' );
+		}
+		$gap = $part['now'] - $part['was'];
+		// A percentage of a small number sounds bigger than it is, so small numbers show the difference itself.
+		$change = $part['was'] >= 20 ? round( $gap / $part['was'] * 100 ) : $gap;
+		$change = $gap ? ( $gap > 0 ? '+' : '−' ) . number_format_i18n( abs( $change ) ) . ( $part['was'] >= 20 ? '%' : '' ) : '';
+		return array(
+			array(
+				/* translators: %d: number of days */
+				array( sprintf( __( '%d days before', 'texttwin' ), $part['days'] ), $part['was'], number_format_i18n( $part['was'] ) ),
+				/* translators: %d: number of days */
+				array( sprintf( __( 'Last %d days', 'texttwin' ), $part['days'] ), $part['now'], number_format_i18n( $part['now'] ) ),
+			),
+			$change,
+		);
+	}
+
+	/** "Is it working?": the honest answer from this site's own counts, including "too early to tell". */
+	private static function progress_card( array $s, array $progress, $pages ) {
+		if ( ! $s['enabled'] || empty( $s['count_visits'] ) ) {
+			return;
+		}
+		$says = array(
+			'up'    => array( __( 'Yes, it is getting better', 'texttwin' ), __( 'AI tools do more with your site than before.', 'texttwin' ) ),
+			'same'  => array( __( 'Steady', 'texttwin' ), __( 'AI tools do about as much with your site as before.', 'texttwin' ) ),
+			'mixed' => array( __( 'Mixed', 'texttwin' ), __( 'One number is up and the other is down.', 'texttwin' ) ),
+			'down'  => array( __( 'It is going down', 'texttwin' ), __( 'AI tools do less with your site than before. Run the AI access check to see whether something started blocking them.', 'texttwin' ) ),
+			'early' => array( __( 'Too early to tell', 'texttwin' ), $progress['wait'] ? __( 'TextTwin compares only when it has enough days.', 'texttwin' ) : __( 'There are too few AI visits to compare. Small numbers go up and down by chance, so TextTwin does not guess.', 'texttwin' ) ),
+		);
+		$say  = $says[ $progress['verdict'] ];
+		$data = TextTwin_Visits::data();
+		echo '<section class="tt-hero tt-hero--' . esc_attr( $progress['verdict'] ) . '"><div class="tt-hero__side"><p class="tt-hero__ask">' . esc_html__( 'Is it working?', 'texttwin' ) . '</p><h2>' . esc_html( $say[0] ) . '</h2><p>' . esc_html( $say[1] ) . '</p>';
+		if ( $progress['wait'] ) {
+			$day = max( 1, 15 - $progress['wait'] );
+			/* translators: 1: day number, 2: days needed */
+			echo '<div class="tt-hero__wait"><i><b style="width:' . esc_attr( round( $day / 15 * 100 ) ) . '%"></b></i><span>' . esc_html( sprintf( __( 'Day %1$d of %2$d', 'texttwin' ), $day, 15 ) ) . '</span></div>';
+		} else {
+			self::trend_line();
+		}
+		if ( $pages ) {
+			$words = $pages[1] > $pages[0]
+				/* translators: 1: pages with a copy, 2: published pages */
+				? sprintf( __( '%1$s of %2$s pages have a text twin', 'texttwin' ), number_format_i18n( $pages[0] ), number_format_i18n( $pages[1] ) )
+				/* translators: %s: number of pages */
+				: sprintf( _n( '%s page has a text twin', '%s pages have a text twin', $pages[0], 'texttwin' ), number_format_i18n( $pages[0] ) );
+			echo '<p class="tt-hero__pages">';
+			self::i( 'page', 16 );
+			echo esc_html( $words ) . '</p>';
+		}
+		echo '</div><div class="tt-hero__facts">';
+
+		$from = $data['since_all'] ? sprintf( /* translators: %s: date */ __( 'Counting since %s', 'texttwin' ), wp_date( get_option( 'date_format' ), $data['since_all'] ) ) : '';
+		list( $bars, $change ) = self::compared( $progress['copies'] );
+		self::fact( 'blue', number_format_i18n( $bars ? $progress['copies']['now'] : TextTwin_Visits::totals( TextTwin_Visits::DAYS )['total'] ), __( 'times AI tools opened your text copies', 'texttwin' ), $bars, $change, __( 'In the last 30 days', 'texttwin' ) );
+		list( $bars, $change ) = self::compared( $progress['people'] );
+		self::fact( 'orange', number_format_i18n( $bars ? $progress['people']['now'] : TextTwin_Visits::people( TextTwin_Visits::DAYS )[0] ), __( 'people came to you from AI tools', 'texttwin' ), $bars, $change, $from );
+
+		$sizes = TextTwin_Access::sizes();
+		if ( $sizes ) {
+			$small = size_format( $sizes[1], $sizes[1] < 10240 ? 1 : 0 );
+			self::fact(
+				'green',
+				/* translators: %s: percent */
+				sprintf( __( '%s%%', 'texttwin' ), number_format_i18n( min( 99, floor( ( 1 - $sizes[1] / $sizes[0] ) * 100 ) ) ) ),
+				__( 'less for an AI tool to dig through', 'texttwin' ),
+				array( array( __( 'Your page', 'texttwin' ), $sizes[0], size_format( $sizes[0] ) ), array( __( 'Its text twin', 'texttwin' ), $sizes[1], $small ) )
+			);
+		} else {
+			self::fact( 'green', '?', __( 'less for an AI tool to dig through', 'texttwin' ), array(), '', __( 'Run the AI access check to measure it', 'texttwin' ) );
+		}
+
+		// The same days as the first figure, so the two agree, but never from before both were counted.
+		$ago    = $progress['copies']['days'] ? 1 : 0;
+		$days   = $progress['copies']['days'] ? $progress['copies']['days'] : TextTwin_Visits::DAYS;
+		$days   = $data['since_all'] ? min( $days, (int) floor( ( time() - $data['since_all'] ) / DAY_IN_SECONDS ) + 1 - $ago ) : 0;
+		$copies = $days > 0 ? TextTwin_Visits::totals( $days, $ago )['total'] : 0;
+		$html   = $days > 0 ? TextTwin_Visits::html_reads( $days, $ago ) : 0;
+		if ( $copies + $html >= 10 ) {
+			self::fact(
+				'purple',
+				/* translators: %s: percent */
+				sprintf( __( '%s%%', 'texttwin' ), number_format_i18n( round( $copies / ( $copies + $html ) * 100 ) ) ),
+				__( 'of what AI tools opened was a text copy', 'texttwin' ),
+				array( array( __( 'Normal pages', 'texttwin' ), $html, number_format_i18n( $html ) ), array( __( 'Text copies', 'texttwin' ), $copies, number_format_i18n( $copies ) ) )
+			);
+		} else {
+			self::fact( 'purple', '?', __( 'of what AI tools opened was a text copy', 'texttwin' ), array(), '', __( 'Shown after 10 AI visits', 'texttwin' ) );
+		}
+		echo '<p class="tt-hero__note">' . esc_html__( 'Real counts from your own site. They cannot show how often AI tools mention you, and other things, such as new content, can move them too. Visits answered by a page cache are not counted.', 'texttwin' ) . '</p></div></section>';
 	}
 
 	/** Header and tabs. */
@@ -328,22 +470,15 @@ class TextTwin_Screen {
 			TextTwin_Builder::data(); // First look: make the list now, so the numbers below are real.
 		}
 		$pages = self::pages();
-		$month = TextTwin_Visits::totals( TextTwin_Visits::DAYS );
-		$week  = TextTwin_Visits::totals( 7 );
-		$top   = $month['agents'] ? TextTwin_Visits::label( key( $month['agents'] ) ) : '';
 		if ( ! $s['enabled'] ) {
 			echo '<div class="tt-banner tt-banner--off">';
 			self::i( 'pause', 22 );
 			echo '<div><strong>' . esc_html__( 'TextTwin is turned off.', 'texttwin' ) . '</strong> ' . esc_html__( 'AI tools get your normal pages until you turn it back on.', 'texttwin' ) . '</div><a class="button button-primary" href="' . esc_url( TextTwin_Admin::page_url( array( 'tab' => 'settings' ) ) ) . '">' . esc_html__( 'Open settings', 'texttwin' ) . '</a></div>';
 		}
+		$progress = TextTwin_Visits::progress();
+		self::progress_card( $s, $progress, $pages );
+		self::access_note( $s );
 		self::empty_note( $s );
-		echo '<div class="tt-tiles">';
-		self::tile( 'page', __( 'Pages with a text twin', 'texttwin' ), null === $pages ? '–' : number_format_i18n( $pages[0] ), null === $pages ? __( 'Counted when the list is first opened', 'texttwin' ) : ( $pages[1] > $pages[0] ? sprintf( /* translators: %s: published pages */ __( 'of %s published', 'texttwin' ), number_format_i18n( $pages[1] ) ) : __( 'All your chosen content', 'texttwin' ) ) );
-		self::tile( 'eye', __( 'AI visits, last 30 days', 'texttwin' ), number_format_i18n( $month['total'] ), sprintf( /* translators: %s: visits */ __( '%s in the last 7 days', 'texttwin' ), number_format_i18n( $week['total'] ) ) );
-		self::tile( 'spark', __( 'Most active AI tool', 'texttwin' ), '' !== $top ? $top : '–', '' !== $top ? sprintf( /* translators: %s: visits */ __( '%s visits this month', 'texttwin' ), number_format_i18n( reset( $month['agents'] ) ) ) : __( 'Waiting for the first visit', 'texttwin' ) );
-		self::tile( 'chat', __( 'Opened during a chat', 'texttwin' ), number_format_i18n( $month['live'] ), __( 'While someone asked an AI a question', 'texttwin' ) );
-		echo '</div>';
-
 		echo '<div class="tt-row">';
 		echo '<section class="tt-card tt-card--wide"><div class="tt-card__head"><h2>' . esc_html__( 'AI visits per day', 'texttwin' ) . '</h2><a href="' . esc_url( TextTwin_Admin::page_url( array( 'tab' => 'visits' ) ) ) . '">' . esc_html__( 'See details', 'texttwin' ) . '</a></div>';
 		self::bar_chart( 30 );
@@ -354,6 +489,232 @@ class TextTwin_Screen {
 
 		self::files_card( $s );
 		self::how_it_works();
+	}
+
+	/** What each status of the access check looks like: class, icon, words. */
+	private static function access_states() {
+		return array(
+			'open'    => array( 'good', 'check', __( 'Can get in', 'texttwin' ) ),
+			'part'    => array( 'warn', 'alert', __( 'Partly blocked', 'texttwin' ) ),
+			'blocked' => array( 'bad', 'cross', __( 'Blocked', 'texttwin' ) ),
+			'busy'    => array( 'none', 'wait', __( 'Not sure', 'texttwin' ) ),
+			'unknown' => array( 'none', 'wait', __( 'Not checked', 'texttwin' ) ),
+		);
+	}
+
+	/** A status with its icon, so it never depends on colour alone. */
+	private static function chip( $status ) {
+		$states = self::access_states();
+		$state  = isset( $states[ $status ] ) ? $states[ $status ] : $states['unknown'];
+		echo '<span class="tt-chip tt-chip--' . esc_attr( $state[0] ) . '">';
+		self::i( $state[1], 14 );
+		echo esc_html( $state[2] ) . '</span>';
+	}
+
+	/** One line on the Overview: the last access check, or an invitation to run it. */
+	private static function access_note( array $s ) {
+		if ( ! $s['enabled'] ) {
+			return;
+		}
+		$result   = TextTwin_Access::last();
+		$statuses = TextTwin_Access::statuses();
+		$tools    = TextTwin_Access::tools();
+		$url      = TextTwin_Admin::page_url( array( 'tab' => 'access' ) );
+		echo '<section class="tt-access-line"><span class="tt-tile__icon">';
+		self::i( 'access', 20 );
+		echo '</span><div class="tt-access-line__text"><strong>' . esc_html__( 'Can AI tools open your site?', 'texttwin' ) . '</strong>';
+		if ( ! $statuses ) {
+			echo '<span class="tt-muted">' . esc_html( $result ? __( 'The last check could not finish.', 'texttwin' ) : __( 'Firewalls and hosts sometimes block them without telling you.', 'texttwin' ) ) . '</span></div>';
+			echo '<a class="button button-primary" href="' . esc_url( $url ) . '">' . esc_html__( 'Check now', 'texttwin' ) . '</a></section>';
+			return;
+		}
+		/* translators: %s: how long ago, such as "2 days" */
+		echo '<span class="tt-muted">' . esc_html( sprintf( __( 'Checked %s ago', 'texttwin' ), human_time_diff( (int) $result['time'] ) ) ) . '</span></div><ul class="tt-access-line__list">';
+		foreach ( $statuses as $key => $status ) {
+			echo '<li><span>' . esc_html( $tools[ $key ][0] ) . '</span>';
+			self::chip( $status );
+			echo '</li>';
+		}
+		echo '</ul><a class="button" href="' . esc_url( $url ) . '">' . esc_html__( 'See details', 'texttwin' ) . '</a></section>';
+	}
+
+	/** The AI Access tab. */
+	public static function access() {
+		$result   = TextTwin_Access::last();
+		$statuses = TextTwin_Access::statuses();
+		$tools    = TextTwin_Access::tools();
+		echo '<section class="tt-card tt-access-lead"><div><h2>' . esc_html__( 'Can AI tools open your site?', 'texttwin' ) . '</h2>';
+		echo '<p class="tt-muted">' . esc_html__( 'A firewall, a host or a security plugin can turn AI tools away without telling you, and then they cannot read your site at all. This opens one of your pages under each AI tool\'s name to see who gets in.', 'texttwin' ) . '</p>';
+		echo '<p class="tt-access-progress" role="status" aria-live="polite">';
+		if ( $result ) {
+			/* translators: %s: how long ago, such as "2 days" */
+			echo esc_html( sprintf( __( 'Last checked %s ago.', 'texttwin' ), human_time_diff( (int) $result['time'] ) ) );
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only starts the check after a change; the check has its own nonce.
+		echo '</p></div><button type="button" class="button button-primary button-hero" data-tt-check' . ( isset( $_GET['texttwin_run'] ) ? ' data-tt-run' : '' ) . '>' . esc_html( $result ? __( 'Check again', 'texttwin' ) : __( 'Check now', 'texttwin' ) ) . '</button></section>';
+		echo '<noscript><div class="tt-banner"><div>' . esc_html__( 'The check needs JavaScript. Please turn it on in your browser.', 'texttwin' ) . '</div></div></noscript>';
+
+		if ( $result && ! empty( $result['stop'] ) ) {
+			self::guide( TextTwin_Fixes::stopped( $result ) );
+			return;
+		}
+		if ( ! $statuses ) {
+			return;
+		}
+
+		self::access_advice( $result );
+		$jobs = array(
+			'chat'   => __( 'Opens pages during a chat', 'texttwin' ),
+			'search' => __( 'Finds pages for answers', 'texttwin' ),
+			'train'  => __( 'Collects training data', 'texttwin' ),
+		);
+		echo '<div class="tt-access-grid">';
+		foreach ( $tools as $key => $tool ) {
+			$got = isset( $result['tools'][ $key ] ) ? $result['tools'][ $key ] : array( 'page' => array(), 'copy' => '' );
+			echo '<section class="tt-card"><div class="tt-card__head"><h2>' . esc_html( $tool[0] ) . '</h2>';
+			self::chip( $statuses[ $key ] );
+			echo '</div><ul class="tt-access-rows">';
+			foreach ( $tool[1] as $name => $crawler ) {
+				$row = isset( $got['page'][ $name ] ) ? $got['page'][ $name ] : 'unknown';
+				$say = '';
+				if ( 'open' === $row && in_array( $name, $result['robots'], true ) ) {
+					$row = 'blocked';
+					$say = __( 'Your robots.txt asks it to stay away', 'texttwin' );
+				} elseif ( 'blocked' === $row ) {
+					$say = __( 'Turned away when it opened your page', 'texttwin' );
+				} elseif ( 'busy' === $row ) {
+					$say = __( 'Your site asked it to slow down', 'texttwin' );
+				}
+				self::access_row( $jobs[ $crawler[0] ], $name, $row, $say, 'train' === $crawler[0] );
+			}
+			if ( '' !== $got['copy'] ) {
+				// The copy is opened by the crawler that works during chats, so its robots.txt rules count here too.
+				$asked = ( 'open' === $got['copy'] && in_array( (string) key( $tool[1] ), $result['robots'], true ) );
+				$say   = $asked ? __( 'Your robots.txt asks it to stay away', 'texttwin' ) : ( 'blocked' === $got['copy'] ? __( 'Turned away when it opened the copy', 'texttwin' ) : '' );
+				self::access_row( __( 'Reads the text copy', 'texttwin' ), '', $asked ? 'blocked' : $got['copy'], $say, false );
+			}
+			echo '</ul>';
+			$seen = TextTwin_Visits::last_seen( $key );
+			echo '<p class="tt-access-seen">';
+			self::i( 'eye', 15 );
+			/* translators: %s: date */
+			echo esc_html( $seen ? sprintf( __( 'Last real visit to a copy: %s', 'texttwin' ), wp_date( get_option( 'date_format' ), $seen ) ) : __( 'No real visit to a copy yet', 'texttwin' ) ) . '</p></section>';
+		}
+		echo '</div>';
+
+		echo '<section class="tt-card"><div class="tt-card__head"><h2>' . esc_html__( 'Your robots.txt and other AI tools', 'texttwin' ) . '</h2><a href="' . esc_url( TextTwin_Fixes::robots_url() ) . '" target="_blank" rel="noopener">' . esc_html__( 'View robots.txt', 'texttwin' ) . '</a></div><ul class="tt-access-robots">';
+		foreach ( TextTwin_Access::robots_only() as $label => $names ) {
+			echo '<li><span>' . esc_html( $label ) . '</span>';
+			self::chip( array_intersect( $names, $result['robots'] ) ? 'blocked' : 'open' );
+			echo '</li>';
+		}
+		echo '</ul><p class="tt-muted">' . esc_html__( 'Firewalls recognize these by their network address, so only their robots.txt rules can be checked from here.', 'texttwin' ) . '</p></section>';
+
+		echo '<p class="tt-note">' . esc_html__( 'The check uses each tool\'s name, but it runs from your own server. A firewall that also looks at network addresses can treat the real tool differently, and a server that reaches itself directly can skip your CDN. A real visit is the surest sign that a tool gets in. The check only opens your own site, and it is never counted as an AI visit.', 'texttwin' ) . '</p>';
+	}
+
+	/** One crawler or address in a tool's card. */
+	private static function access_row( $job, $name, $status, $say, $optional ) {
+		$states = self::access_states();
+		$state  = isset( $states[ $status ] ) ? $states[ $status ] : $states['unknown'];
+		$tone   = ( $optional && 'blocked' === $status ) ? 'none' : $state[0];
+		echo '<li><span class="tt-access-mark tt-access-mark--' . esc_attr( $tone ) . '">';
+		self::i( $state[1], 14 );
+		echo '</span><span class="tt-access-rows__text"><strong>' . esc_html( $job ) . '</strong>';
+		if ( '' !== $name ) {
+			echo '<code>' . esc_html( $name ) . '</code>';
+		}
+		if ( '' !== $say ) {
+			echo '<span class="tt-muted">' . esc_html( $say . ( $optional ? '. ' . __( 'This does not keep you out of answers.', 'texttwin' ) : '' ) ) . '</span>';
+		} else {
+			echo '<span class="screen-reader-text">' . esc_html( $state[2] ) . '</span>';
+		}
+		echo '</span></li>';
+	}
+
+	/** What was found, in one line, then a numbered guide for everything that needs fixing. */
+	private static function access_advice( array $result ) {
+		$guides   = TextTwin_Fixes::guides( $result );
+		$training = TextTwin_Fixes::guides( $result, true );
+		$let_in   = TextTwin_Conflicts::let_in_names();
+		if ( ! $guides ) {
+			echo '<div class="tt-banner tt-banner--good"><span>';
+			self::i( 'check', 22 );
+			echo '</span><div><strong>' . esc_html__( 'AI tools can get in.', 'texttwin' ) . '</strong> ' . esc_html__( 'ChatGPT, Claude and Perplexity can all open your page to answer questions.', 'texttwin' ) . '</div></div>';
+		} else {
+			echo '<div class="tt-banner"><span>';
+			self::i( 'alert', 22 );
+			echo '</span><div><strong>' . esc_html( sprintf( /* translators: %s: number of things */ _n( '%s thing to look at.', '%s things to look at.', count( $guides ), 'texttwin' ), number_format_i18n( count( $guides ) ) ) ) . '</strong> ' . esc_html__( 'The steps below let the AI tools in. Each one changes only what keeps them out, so your firewall and your other settings stay on. If you keep some out on purpose, leave those as they are.', 'texttwin' ) . '</div></div>';
+			foreach ( $guides as $guide ) {
+				self::guide( $guide );
+			}
+		}
+		if ( $training ) {
+			echo '<details class="tt-card tt-access-more"><summary>' . esc_html__( 'Crawlers that only collect training data are kept out. Want to let them in too?', 'texttwin' ) . '</summary><p class="tt-muted">' . esc_html__( 'This does not affect whether AI tools can use your site in answers, so there is nothing you need to do.', 'texttwin' ) . '</p>';
+			foreach ( $training as $guide ) {
+				self::guide( $guide );
+			}
+			echo '</details>';
+		}
+		if ( $let_in ) {
+			echo '<section class="tt-card tt-access-letin"><div><strong>' . esc_html__( 'TextTwin lets these in through your robots.txt:', 'texttwin' ) . '</strong> ' . esc_html( implode( ', ', $let_in ) ) . '</div>';
+			self::let_in_form( array(), __( 'Undo', 'texttwin' ) );
+			echo '</section>';
+		}
+	}
+
+	/** One numbered guide. */
+	private static function guide( array $guide ) {
+		echo '<section class="tt-card tt-guide"><h2>' . esc_html( $guide['title'] ) . '</h2>';
+		if ( $guide['for'] ) {
+			echo '<p class="tt-guide__for">';
+			foreach ( $guide['for'] as $name ) {
+				echo '<code>' . esc_html( $name ) . '</code> ';
+			}
+			echo '</p>';
+		}
+		echo '<p class="tt-guide__intro">' . esc_html( $guide['intro'] ) . '</p><ol class="tt-guide__steps">';
+		foreach ( $guide['steps'] as $step ) {
+			echo '<li><span>' . esc_html( $step ) . '</span></li>';
+		}
+		echo '</ol>';
+		if ( $guide['allow'] ) {
+			self::let_in_form( $guide['allow'], __( 'Let them in', 'texttwin' ) );
+		}
+		foreach ( $guide['copy'] as $copy ) {
+			if ( '' === trim( $copy[1], " \n" ) ) {
+				continue;
+			}
+			echo '<div class="tt-copy"><div class="tt-copy__head"><strong>' . esc_html( $copy[0] ) . '</strong><button type="button" class="button button-small" data-tt-copy>' . esc_html__( 'Copy', 'texttwin' ) . '</button></div><pre tabindex="0">' . esc_html( $copy[1] ) . '</pre></div>';
+		}
+		if ( '' !== $guide['undo'] ) {
+			echo '<p class="tt-guide__undo"><strong>' . esc_html__( 'To undo it:', 'texttwin' ) . '</strong> ' . esc_html( $guide['undo'] ) . '</p>';
+		}
+		if ( $guide['links'] ) {
+			echo '<p class="tt-guide__links">';
+			foreach ( $guide['links'] as $link ) {
+				$here = 0 === strpos( $link[1], admin_url() );
+				echo '<a href="' . esc_url( $link[1] ) . '"' . ( $here ? '' : ' target="_blank" rel="noopener noreferrer"' ) . '>' . esc_html( $link[0] );
+				if ( ! $here ) {
+					echo ' ';
+					self::i( 'external', 13 );
+				}
+				echo '</a>';
+			}
+			echo '</p>';
+		}
+		echo '</section>';
+	}
+
+	/** The button that changes the robots.txt WordPress makes, or puts it back. */
+	private static function let_in_form( array $names, $label ) {
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="tt-letin"><input type="hidden" name="action" value="texttwin_let_in" />';
+		wp_nonce_field( 'texttwin_let_in' );
+		foreach ( $names as $name ) {
+			echo '<input type="hidden" name="names[]" value="' . esc_attr( $name ) . '" />';
+		}
+		echo $names ? '' : '<input type="hidden" name="undo" value="1" />';
+		echo '<button type="submit" class="button' . ( $names ? ' button-primary' : '' ) . '">' . esc_html( $label ) . '</button></form>';
 	}
 
 	/** Names the pages that have no text copy, and why. */
@@ -428,6 +789,26 @@ class TextTwin_Screen {
 		echo '</ol></section>';
 	}
 
+	/** People who came from AI tools: which tool, and where they landed. */
+	private static function people_cards() {
+		$month = TextTwin_Visits::people( TextTwin_Visits::DAYS );
+		$week  = TextTwin_Visits::people( 7 );
+		echo '<section class="tt-card"><div class="tt-card__head"><h2>' . esc_html__( 'People who came from AI tools', 'texttwin' ) . '</h2></div>';
+		if ( ! $month[1] ) {
+			echo '<p class="tt-muted">' . esc_html__( 'When someone clicks a link to your site in ChatGPT, Perplexity or another AI tool, they are counted here. This is the clearest sign that AI tools recommend your site.', 'texttwin' ) . '</p></section>';
+			return;
+		}
+		echo '<div class="tt-people"><table class="tt-table"><thead><tr><th>' . esc_html__( 'Came from', 'texttwin' ) . '</th><th class="tt-num">' . esc_html__( 'Last 7 days', 'texttwin' ) . '</th><th class="tt-num">' . esc_html__( 'Last 30 days', 'texttwin' ) . '</th></tr></thead><tbody>';
+		foreach ( $month[1] as $key => $n ) {
+			echo '<tr><td>' . esc_html( TextTwin_Visits::sender_label( $key ) ) . '</td><td class="tt-num">' . esc_html( number_format_i18n( isset( $week[1][ $key ] ) ? $week[1][ $key ] : 0 ) ) . '</td><td class="tt-num">' . esc_html( number_format_i18n( $n ) ) . '</td></tr>';
+		}
+		echo '</tbody></table><div><h3>' . esc_html__( 'Where they landed so far', 'texttwin' ) . '</h3><ul class="tt-landing">';
+		foreach ( TextTwin_Visits::top_landing( 5 ) as $path => $page ) {
+			echo '<li><a href="' . esc_url( home_url( $path ) ) . '" target="_blank" rel="noopener">' . esc_html( $path ) . '</a><strong>' . esc_html( number_format_i18n( (int) $page['n'] ) ) . '</strong></li>';
+		}
+		echo '</ul></div></div><p class="tt-muted">' . esc_html__( 'Google does not say which of its visitors came from AI Overviews, so those cannot be counted.', 'texttwin' ) . '</p></section>';
+	}
+
 	/** The AI Visits tab. */
 	public static function visits() {
 		$s     = TextTwin_Settings::get();
@@ -467,7 +848,9 @@ class TextTwin_Screen {
 		self::donut( 30 );
 		echo '</section></div>';
 
-		echo '<section class="tt-card"><div class="tt-card__head"><h2>' . esc_html__( 'Most opened pages', 'texttwin' ) . '</h2></div>';
+		self::people_cards();
+
+		echo '<section class="tt-card"><div class="tt-card__head"><h2>' . esc_html__( 'Text copies AI tools open most', 'texttwin' ) . '</h2></div>';
 		$pages = TextTwin_Visits::top_pages( 10 );
 		if ( $pages ) {
 			$most = max( 1, (int) reset( $pages )['n'] );
@@ -484,7 +867,7 @@ class TextTwin_Screen {
 		}
 		echo '</section>';
 
-		echo '<p class="tt-note">' . esc_html__( 'AI tools say who they are when they visit, and TextTwin counts the ones that name themselves. Visits answered by a page cache or CDN never reach WordPress, and any program can claim to be an AI tool, so treat these numbers as a guide. TextTwin stores only the tool\'s name, the day and the address it opened, never IP addresses, and nothing is sent anywhere.', 'texttwin' );
+		echo '<p class="tt-note">' . esc_html__( 'AI tools say who they are when they visit, and TextTwin counts the ones that name themselves. Visits answered by a page cache or CDN never reach WordPress, and any program can claim to be an AI tool, so treat these numbers as a guide. TextTwin stores only the tool\'s name, the day and the address that was opened, never IP addresses or anything else about a person, and nothing is sent anywhere.', 'texttwin' );
 		if ( $data['since'] ) {
 			/* translators: %s: date */
 			echo ' ' . esc_html( sprintf( __( 'Counting since %s.', 'texttwin' ), wp_date( get_option( 'date_format' ), $data['since'] ) ) );

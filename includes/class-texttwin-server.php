@@ -25,6 +25,7 @@ class TextTwin_Server {
 		add_action( 'template_redirect', array( __CLASS__, 'respond' ), 99 );
 		add_action( 'template_redirect', array( __CLASS__, 'negotiate' ), 99 );
 		add_action( 'template_redirect', array( __CLASS__, 'link_header' ), 100 );
+		add_action( 'template_redirect', array( 'TextTwin_Visits', 'on_page' ), 101 );
 		add_action( 'wp_head', array( __CLASS__, 'head' ), 1 );
 		// The note for AI tools goes at the top of the page body, so it is read before the page itself.
 		// Themes that never call wp_body_open get it at the end of the page instead.

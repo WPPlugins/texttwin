@@ -47,11 +47,11 @@ class TextTwin_Conflicts {
 		}
 
 		if ( '0' === (string) get_option( 'blog_public' ) ) {
-			$items[] = self::item( 'info', __( '"Discourage search engines from indexing this site" is ticked under Settings > Reading. That also tells AI crawlers to stay away, so they will not read these files. Untick it when the site goes live.', 'texttwin' ), admin_url( 'options-reading.php' ), __( 'Open Reading settings', 'texttwin' ) );
+			$items[] = self::item( 'info', __( '"Discourage search engines from indexing this site" is ticked under Settings > Reading. That also asks AI search tools to leave your site out of their answers. Untick it when the site is ready for the public.', 'texttwin' ), admin_url( 'options-reading.php' ), __( 'Open Reading settings', 'texttwin' ) );
 		} else {
 			$blocked = self::blocked_ai_agents();
 			if ( $blocked ) {
-				$items[] = self::item( 'warn', sprintf( /* translators: %s: crawler names */ __( 'Your robots.txt keeps these crawlers away from your pages or their text copies: %s. If you want AI tools to find and read your site, remove those rules. They usually come from a setting in an SEO or security plugin, or from a robots.txt file on the server.', 'texttwin' ), implode( ', ', $blocked ) ), home_url( '/robots.txt' ), __( 'View robots.txt', 'texttwin' ) );
+				$items[] = self::item( 'warn', sprintf( /* translators: %s: crawler names */ __( 'Your robots.txt keeps these crawlers away from your pages or their text copies: %s. If you want AI tools to find and read your site, the AI Access tab shows how to let them in.', 'texttwin' ), implode( ', ', $blocked ) ), admin_url( 'options-general.php?page=texttwin&tab=access' ), __( 'See how to fix it', 'texttwin' ) ) + array( 'about' => 'robots' );
 			}
 		}
 
@@ -167,14 +167,9 @@ class TextTwin_Conflicts {
 			return is_string( $text ) ? $text : '';
 		}
 		$public = get_option( 'blog_public' );
-		$output = "User-agent: *\n";
-		if ( '0' === (string) $public ) {
-			$output .= "Disallow: /\n";
-		} else {
-			$path    = (string) wp_parse_url( site_url(), PHP_URL_PATH );
-			$output .= "Disallow: $path/wp-admin/\n";
-			$output .= "Allow: $path/wp-admin/admin-ajax.php\n";
-		}
+		// The same lines WordPress prints. "Discourage search engines" adds a noindex tag to pages, not a rule here.
+		$path   = (string) wp_parse_url( site_url(), PHP_URL_PATH );
+		$output = "User-agent: *\nDisallow: $path/wp-admin/\nAllow: $path/wp-admin/admin-ajax.php\n";
 		return (string) apply_filters( 'robots_txt', $output, $public ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core WordPress filter, applied the same way core does.
 	}
 
@@ -182,8 +177,11 @@ class TextTwin_Conflicts {
 	 * AI crawlers that robots.txt keeps away from the site's pages or from their text copies.
 	 * Follows the robots.txt standard: a crawler obeys the group that names it, or else the "*"
 	 * group, and the longest matching rule wins (Allow wins a tie).
+	 *
+	 * @param string|null $robots The robots.txt text, or null to read the site's own.
+	 * @param array       $names  Crawler names to look up.
 	 */
-	public static function blocked_ai_agents( $robots = null ) {
+	public static function blocked_ai_agents( $robots = null, array $names = self::AI_AGENTS ) {
 		$robots = ( null === $robots ) ? self::robots_txt() : (string) $robots;
 		$groups = array();
 		$agents = array();
@@ -215,10 +213,9 @@ class TextTwin_Conflicts {
 				}
 			}
 		}
-		$base    = rtrim( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ), '/' );
-		$tests   = array( $base . '/', $base . '/any-page/', $base . '/' . TextTwin_Settings::get()['guides_dir'] . '/any-page.txt' );
+		$tests   = self::robots_tests();
 		$blocked = array();
-		foreach ( self::AI_AGENTS as $name ) {
+		foreach ( $names as $name ) {
 			$key   = strtolower( $name );
 			$group = isset( $groups[ $key ] ) ? $groups[ $key ] : ( isset( $groups['*'] ) ? $groups['*'] : array() );
 			foreach ( $tests as $path ) {
@@ -229,6 +226,120 @@ class TextTwin_Conflicts {
 			}
 		}
 		return $blocked;
+	}
+
+	/** Addresses every AI tool should be able to open: the home page, any page and any text copy. */
+	private static function robots_tests() {
+		$base = rtrim( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ), '/' );
+		return array( $base . '/', $base . '/any-page/', $base . '/' . TextTwin_Settings::get()['guides_dir'] . '/any-page.txt' );
+	}
+
+	/** Whether one Disallow rule, on its own, keeps a crawler out of those addresses. */
+	private static function robots_rule_blocks( $value ) {
+		foreach ( self::robots_tests() as $path ) {
+			if ( ! self::robots_allows( array( array( false, $value ) ), $path ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * A robots.txt split into its groups. Each: agents (lower-case names by line number) and
+	 * lines (every line by number, as array( text, field, value )).
+	 */
+	private static function robots_groups( $text ) {
+		$groups = array();
+		$now    = array(
+			'agents' => array(),
+			'lines'  => array(),
+		);
+		$rules  = false;
+		foreach ( preg_split( '/\r\n|\r|\n/', (string) $text ) as $n => $line ) {
+			$bare  = trim( preg_replace( '/#.*$/', '', $line ), " \t\0\x0B" );
+			$parts = array_map( 'trim', explode( ':', $bare, 2 ) );
+			$field = isset( $parts[1] ) ? strtolower( $parts[0] ) : '';
+			if ( 'user-agent' === $field ) {
+				if ( $rules ) {
+					$groups[] = $now;
+					$now      = array(
+						'agents' => array(),
+						'lines'  => array(),
+					);
+					$rules    = false;
+				}
+				$now['agents'][ $n ] = strtolower( $parts[1] );
+			} elseif ( in_array( $field, array( 'allow', 'disallow', 'crawl-delay' ), true ) ) {
+				$rules = true;
+			}
+			$now['lines'][ $n ] = array( $line, $field, isset( $parts[1] ) ? $parts[1] : '' );
+		}
+		$groups[] = $now;
+		return $groups;
+	}
+
+	/**
+	 * A robots.txt group that lets the named crawlers in. A crawler with a group of its own ignores the
+	 * "*" group, so every rule that applied to it and does not keep it out is carried over.
+	 */
+	private static function allow_group( $text, array $names ) {
+		$out   = array( '# Lets these AI tools in (made by TextTwin)' );
+		$lower = array_map( 'strtolower', $names );
+		foreach ( $names as $name ) {
+			$out[] = 'User-agent: ' . $name;
+		}
+		$rules = array();
+		foreach ( self::robots_groups( $text ) as $group ) {
+			if ( ! array_intersect( $group['agents'], array_merge( array( '*' ), $lower ) ) ) {
+				continue;
+			}
+			foreach ( $group['lines'] as $line ) {
+				if ( '' !== $line[2] && ( in_array( $line[1], array( 'allow', 'crawl-delay' ), true ) || ( 'disallow' === $line[1] && ! self::robots_rule_blocks( $line[2] ) ) ) ) {
+					$rules[] = ucfirst( $line[1] ) . ': ' . $line[2];
+				}
+			}
+		}
+		return implode( "\n", array_merge( $out, $rules ? array_unique( $rules ) : array( 'Allow: /' ) ) );
+	}
+
+	/**
+	 * The same robots.txt with only the named crawlers let in: takes their names out of the groups
+	 * that turn them away and gives them a group of their own. If that would change anything for
+	 * another crawler, or would not let these in, the text comes back exactly as it was.
+	 */
+	public static function robots_with( $text, array $names ) {
+		$text  = (string) $text;
+		$lower = array_map( 'strtolower', $names );
+		$out   = array();
+		foreach ( self::robots_groups( $text ) as $group ) {
+			$gone = array_intersect( $group['agents'], $lower );
+			$bare = $gone && count( $gone ) === count( $group['agents'] );
+			foreach ( $group['lines'] as $n => $line ) {
+				// Without a name left, the group's rules would fall to the group above it.
+				if ( isset( $gone[ $n ] ) || ( $bare && in_array( $line[1], array( 'allow', 'disallow', 'crawl-delay' ), true ) ) ) {
+					continue;
+				}
+				$out[] = $line[0];
+			}
+		}
+		$new    = rtrim( implode( "\n", $out ), "\n" ) . "\n\n" . self::allow_group( $text, $names ) . "\n";
+		$others = array_diff( array_merge( self::AI_AGENTS, array( 'Googlebot', 'Some-Other-Crawler' ) ), $names );
+		$same   = self::blocked_ai_agents( $new, $others ) === self::blocked_ai_agents( $text, $others );
+		return ( $same && ! self::blocked_ai_agents( $new, $names ) ) ? $new : $text;
+	}
+
+	/** Crawlers the owner let in with the button on the AI Access tab. */
+	const LET_IN = 'texttwin_robots_allow';
+
+	public static function let_in_names() {
+		$names = get_option( self::LET_IN, array() );
+		return is_array( $names ) ? array_values( array_filter( array_map( 'strval', $names ) ) ) : array();
+	}
+
+	/** Lets the chosen crawlers in, in the robots.txt that WordPress makes. Runs after every other plugin. */
+	public static function let_in( $text ) {
+		$names = self::let_in_names();
+		return ( $names && ! empty( TextTwin_Settings::get()['enabled'] ) ) ? self::robots_with( $text, $names ) : $text;
 	}
 
 	/** Whether a group of robots.txt rules lets a crawler open a path. */

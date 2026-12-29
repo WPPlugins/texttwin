@@ -4,7 +4,7 @@ Tags: llms.txt, markdown, ai seo, ai agents, geo
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.2
-Stable tag: 1.3.0
+Stable tag: 1.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -27,13 +27,23 @@ Your SEO plugin can already make an llms.txt list of your pages. TextTwin does t
 * **Fixed addresses**: each copy is also at /llms-guides/page-slug.txt and at the page's own address with .md added, as the llms.txt standard suggests.
 * **A list of every page**: an llms.txt index, grouped into sections with a one-line summary for each item, plus llms-full.txt with everything in one file.
 
+= Check that AI tools can get in =
+
+A firewall, a host or a security plugin can turn AI tools away without telling you. The AI Access tab opens one of your pages under the names of ChatGPT, Claude and Perplexity, and shows which ones get in. It also reads the robots.txt your visitors really get, including rules that Cloudflare adds.
+
+If something is blocked, you get numbered steps for your own case, such as Cloudflare, Wordfence or your host, with the text to copy and a way to undo it. If the rule is in the robots.txt that WordPress makes, one button lets the tools in. No step turns off your firewall, and TextTwin never edits your files. The check runs only when you click the button, and it only opens your own site.
+
+= See if it is working =
+
+The Overview compares this month with the one before and says it in plain words: getting better, steady, going down, or too early to tell. It uses real counts from your own site: how often AI tools open your copies, how many people arrive from ChatGPT, Perplexity and other AI tools, and how much less an AI tool has to read.
+
 = People still land on your real page =
 
 When someone clicks a link to a text copy in an AI chat, TextTwin sends them to the page itself, with your design and menus. AI tools keep getting the text. Each copy also names its page as the source, and the list asks AI tools to link there.
 
 = See which AI tools read your site =
 
-The settings page shows how often ChatGPT, Claude, Perplexity and other AI tools opened your text copies in the last 7 and 30 days. It also lists the pages they open most, so you can see what AI tools find useful on your site. TextTwin counts only tools that name themselves, and stores just the tool's name, the day and the address it opened. It never stores IP addresses, and nothing leaves your site.
+The settings page shows how often ChatGPT, Claude, Perplexity and other AI tools opened your text copies in the last 7 and 30 days. It also lists the pages they open most, so you can see what AI tools find useful on your site. It counts people who arrive from AI tools too, and shows where they land. TextTwin stores just the AI tool's name, the day and the address that was opened. It never stores IP addresses or anything else about a person, and nothing leaves your site.
 
 = Works alongside your SEO plugin =
 
@@ -52,7 +62,7 @@ TextTwin recognizes popular help center plugins on its own, including Heroic Kno
 * **Light on your site**: no files are written. Copies are kept in a small compressed cache, which never loads on normal page views, and only pages you change are converted again.
 * **Clean removal**: deleting the plugin removes everything it stored, including its settings and cache.
 * **Email addresses stay hidden**: addresses in your content are replaced with "[email protected]" in the copies, the way Cloudflare protects them on your pages, so bots reading the copies cannot collect them.
-* **Nothing sent anywhere**: TextTwin never contacts an outside service.
+* **Nothing sent anywhere**: TextTwin never contacts an outside service. The AI access check only opens your own site.
 
 = Simple to set up =
 
@@ -110,6 +120,18 @@ Yes. Copies are built only from published, public content, as a logged-out visit
 
 No. Normal page views only read a small lookup list to add the note. The copies live in a small compressed cache. When you edit a page, only that page is converted again, in the background, and only one refresh ever runs at a time.
 
+= Does "Getting better" prove that TextTwin helps? =
+
+It shows that AI tools do more with your site than before, which is what TextTwin is for. It cannot prove the cause, because new content or a mention elsewhere can also bring them. It also cannot see how often AI tools mention you. When there are too few visits to compare, TextTwin says so instead of guessing.
+
+= Can following the fix steps harm my site? =
+
+The steps change only what keeps the AI tools out, and each one tells you how to undo it. They never ask you to turn off a firewall or edit your .htaccess file. Where only your host can make a change safely, you get a message to send them.
+
+= How sure is the AI access check? =
+
+It is a strong hint, not proof. The check uses each AI tool's name, but it runs from your own server. A firewall that also looks at network addresses can treat the real tool differently. A real visit on the AI Visits tab is the surest sign that a tool gets in.
+
 = Why does the AI visits box show fewer visits than my server logs? =
 
 TextTwin can only count visits that reach WordPress. If a page cache or CDN answers a request for a text copy, WordPress never sees it, so the box shows the lowest number of visits rather than every one. It also counts only AI tools that name themselves when they visit.
@@ -137,10 +159,19 @@ No. TextTwin only answers visitors to your own site. It never contacts an outsid
 7. Already using Yoast SEO or Rank Math? TextTwin leaves their llms.txt alone and adds the page copies.
 8. Keep any page out with one tick on its edit screen.
 9. Safe by design: visitors see no change, and Google keeps ranking your real pages.
-10. The Overview shows how many AI visits your text copies get each day, and which AI tools they come from.
-11. The AI Visits tab lists your most opened pages and splits visits made during a chat from crawling.
+10. The Overview tells you if it is working, from real counts on your own site.
+11. See how many AI visits your text copies get each day, and which AI tools they come from.
+12. The AI Access tab shows which AI tools can open your site, with steps to fix a block.
+13. See how many people come from ChatGPT and other AI tools, and where they land.
 
 == Changelog ==
+
+= 1.4.0 =
+* New: the AI Access tab checks whether ChatGPT, Claude and Perplexity can open your site. It finds blocks from firewalls, hosts, security plugins and robots.txt, including rules that Cloudflare adds.
+* New: every block comes with numbered steps to fix it, text to copy, and a way to undo it. One button lets AI tools in when WordPress makes your robots.txt.
+* New: the Overview tells you if it is working, by comparing this month with the one before.
+* New: TextTwin counts people who arrive from ChatGPT, Perplexity and other AI tools, and the pages they land on.
+* Fixed: "Discourage search engines" was reported as a robots.txt block. WordPress uses a noindex tag for it, and the new check explains that.
 
 = 1.3.0 =
 * New look: the settings page now has an Overview with number tiles, a daily chart of AI visits and a chart of which AI tools read your site, plus AI Visits, Settings and More plugins tabs.
@@ -188,6 +219,9 @@ No. TextTwin only answers visitors to your own site. It never contacts an outsid
 * First public release.
 
 == Upgrade Notice ==
+
+= 1.4.0 =
+Find out if ChatGPT, Claude and Perplexity are blocked from your site, get steps to fix it, and see how many people AI tools send you.
 
 = 1.3.0 =
 More complete text copies (FAQs, code, images), a new settings screen with AI visit charts, and people from AI chats now land on your real pages.

@@ -34,6 +34,24 @@ class TextTwin_Admin {
 			TextTwin_Promo::assets();
 			wp_enqueue_style( 'texttwin-admin', plugins_url( 'assets/admin.css', TEXTTWIN_FILE ), array(), TEXTTWIN_VERSION );
 			wp_enqueue_script( 'texttwin-admin', plugins_url( 'assets/admin.js', TEXTTWIN_FILE ), array(), TEXTTWIN_VERSION, true );
+			$steps = array( array( 'start', __( 'Opening your page as a normal visitor...', 'texttwin' ) ) );
+			foreach ( TextTwin_Access::tools() as $key => $tool ) {
+				/* translators: %s: AI tool name */
+				$steps[] = array( $key, sprintf( __( 'Opening it as %s...', 'texttwin' ), $tool[0] ) );
+			}
+			wp_localize_script(
+				'texttwin-admin',
+				'texttwinCheck',
+				array(
+					'url'    => admin_url( 'admin-ajax.php' ),
+					'action' => TextTwin_Access::ACTION,
+					'nonce'  => wp_create_nonce( TextTwin_Access::ACTION ),
+					'steps'  => $steps,
+					'done'   => self::page_url( array( 'tab' => 'access' ) ),
+					'copied' => __( 'Copied', 'texttwin' ),
+					'failed' => __( 'The check stopped before it finished. Please reload this page and try again.', 'texttwin' ),
+				)
+			);
 		}
 	}
 
@@ -86,7 +104,11 @@ class TextTwin_Admin {
 			'warn'  => 'notice-warning',
 			'info'  => 'notice-info',
 		);
+		$shown = $ours && 'access' === TextTwin_Screen::current() && TextTwin_Access::statuses();
 		foreach ( TextTwin_Conflicts::find( $ours ) as $item ) {
+			if ( $shown && isset( $item['about'] ) && 'robots' === $item['about'] ) {
+				continue; // The AI Access tab already says this, from the robots.txt that visitors really get.
+			}
 			echo '<div class="notice is-dismissible ' . esc_attr( $classes[ $item['level'] ] ) . ' texttwin-conflict"><p><strong>' . esc_html__( 'TextTwin:', 'texttwin' ) . '</strong> ' . esc_html( $item['message'] );
 			if ( '' !== $item['url'] ) {
 				echo ' <a href="' . esc_url( $item['url'] ) . '">' . esc_html( $item['label'] ) . '</a>';
@@ -173,6 +195,8 @@ class TextTwin_Admin {
 		TextTwin_Screen::open( $tab );
 		if ( 'visits' === $tab ) {
 			TextTwin_Screen::visits();
+		} elseif ( 'access' === $tab ) {
+			TextTwin_Screen::access();
 		} elseif ( 'settings' === $tab ) {
 			self::settings_tab( $s );
 		} elseif ( 'plugins' === $tab ) {

@@ -26,6 +26,9 @@ function texttwin_uninstall_site() {
 	delete_option( 'texttwin_ai_visits' );
 	delete_option( 'texttwin_ai_log' );
 	delete_option( 'texttwin_ai_lock' );
+	delete_option( 'texttwin_access' );
+	delete_option( 'texttwin_robots_allow' );
+	delete_transient( 'texttwin_check_token' );
 }
 
 if ( is_multisite() ) {

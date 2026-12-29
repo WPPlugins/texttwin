@@ -84,11 +84,18 @@ class TextTwin_Settings {
 	 * ran TextTwin keep exactly that, saved as their own choice; new sites get pages as well.
 	 */
 	public static function upgrade() {
-		if ( get_option( self::DEFAULTS ) ) {
+		$done = (int) get_option( self::DEFAULTS );
+		if ( $done >= 3 ) {
+			return;
+		}
+		if ( 2 === $done ) {
+			update_option( self::DEFAULTS, '3', true );
+			TextTwin_Visits::start();
 			return;
 		}
 		$used = ( false !== get_option( TextTwin_Builder::CHANGED ) || false !== get_option( 'texttwin_since' ) );
-		update_option( self::DEFAULTS, '2', true );
+		update_option( self::DEFAULTS, '3', true );
+		TextTwin_Visits::start();
 		$saved = self::raw();
 		if ( $used && empty( $saved['post_types'] ) ) {
 			$saved['enabled']    = isset( $saved['enabled'] ) ? $saved['enabled'] : 1;
