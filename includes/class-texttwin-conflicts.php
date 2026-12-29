@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class TextTwin_Conflicts {
 
 	/** AI crawlers worth checking in robots.txt. */
-	const AI_AGENTS = array( 'GPTBot', 'ChatGPT-User', 'OAI-SearchBot', 'ClaudeBot', 'Claude-User', 'Claude-SearchBot', 'anthropic-ai', 'PerplexityBot', 'Perplexity-User', 'Google-Extended', 'Applebot-Extended', 'CCBot', 'meta-externalagent' );
+	const AI_AGENTS = array( 'GPTBot', 'ChatGPT-User', 'OAI-SearchBot', 'ClaudeBot', 'Claude-User', 'Claude-SearchBot', 'anthropic-ai', 'PerplexityBot', 'Perplexity-User', 'MistralAI-User', 'DuckAssistBot', 'Bingbot', 'Google-Extended', 'Applebot-Extended', 'CCBot', 'meta-externalagent' );
 
 	/**
 	 * Everything that needs attention. Each item:
@@ -51,7 +51,7 @@ class TextTwin_Conflicts {
 		} else {
 			$blocked = self::blocked_ai_agents();
 			if ( $blocked ) {
-				$items[] = self::item( 'info', sprintf( /* translators: %s: crawler names */ __( 'Your robots.txt tells these AI crawlers to stay away: %s. They will not read your text files. If you want AI tools to use them, remove those rules. They usually come from a setting in an SEO or security plugin, or from a robots.txt file on the server.', 'texttwin' ), implode( ', ', $blocked ) ), home_url( '/robots.txt' ), __( 'View robots.txt', 'texttwin' ) );
+				$items[] = self::item( 'warn', sprintf( /* translators: %s: crawler names */ __( 'Your robots.txt keeps these crawlers away from your pages or their text copies: %s. If you want AI tools to find and read your site, remove those rules. They usually come from a setting in an SEO or security plugin, or from a robots.txt file on the server.', 'texttwin' ), implode( ', ', $blocked ) ), home_url( '/robots.txt' ), __( 'View robots.txt', 'texttwin' ) );
 			}
 		}
 
@@ -178,7 +178,11 @@ class TextTwin_Conflicts {
 		return (string) apply_filters( 'robots_txt', $output, $public ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core WordPress filter, applied the same way core does.
 	}
 
-	/** AI crawlers that robots.txt shuts out of the whole site. */
+	/**
+	 * AI crawlers that robots.txt keeps away from the site's pages or from their text copies.
+	 * Follows the robots.txt standard: a crawler obeys the group that names it, or else the "*"
+	 * group, and the longest matching rule wins (Allow wins a tie).
+	 */
 	public static function blocked_ai_agents( $robots = null ) {
 		$robots = ( null === $robots ) ? self::robots_txt() : (string) $robots;
 		$groups = array();
@@ -199,34 +203,47 @@ class TextTwin_Conflicts {
 				$agents[] = strtolower( $value );
 				foreach ( $agents as $agent ) {
 					if ( ! isset( $groups[ $agent ] ) ) {
-						$groups[ $agent ] = array(
-							'all'   => false,
-							'allow' => false,
-						);
+						$groups[ $agent ] = array();
 					}
 				}
-				continue;
-			}
-			if ( in_array( $field, array( 'disallow', 'allow' ), true ) ) {
+			} elseif ( in_array( $field, array( 'disallow', 'allow' ), true ) ) {
 				$rules = true;
-				foreach ( $agents as $agent ) {
-					if ( 'disallow' === $field && in_array( $value, array( '/', '/*' ), true ) ) {
-						$groups[ $agent ]['all'] = true;
-					}
-					if ( 'allow' === $field && in_array( $value, array( '/', '/*', '/llms.txt' ), true ) ) {
-						$groups[ $agent ]['allow'] = true;
+				if ( '' !== $value ) {
+					foreach ( $agents as $agent ) {
+						$groups[ $agent ][] = array( 'allow' === $field, $value );
 					}
 				}
 			}
 		}
+		$base    = rtrim( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ), '/' );
+		$tests   = array( $base . '/', $base . '/any-page/', $base . '/' . TextTwin_Settings::get()['guides_dir'] . '/any-page.txt' );
 		$blocked = array();
 		foreach ( self::AI_AGENTS as $name ) {
 			$key   = strtolower( $name );
-			$group = isset( $groups[ $key ] ) ? $groups[ $key ] : ( isset( $groups['*'] ) ? $groups['*'] : null );
-			if ( $group && $group['all'] && ! $group['allow'] ) {
-				$blocked[] = $name;
+			$group = isset( $groups[ $key ] ) ? $groups[ $key ] : ( isset( $groups['*'] ) ? $groups['*'] : array() );
+			foreach ( $tests as $path ) {
+				if ( ! self::robots_allows( $group, $path ) ) {
+					$blocked[] = $name;
+					break;
+				}
 			}
 		}
 		return $blocked;
+	}
+
+	/** Whether a group of robots.txt rules lets a crawler open a path. */
+	private static function robots_allows( array $rules, $path ) {
+		$longest = -1;
+		$allowed = true;
+		foreach ( $rules as $rule ) {
+			$end     = ( '$' === substr( $rule[1], -1 ) );
+			$pattern = str_replace( '\*', '.*', preg_quote( $end ? substr( $rule[1], 0, -1 ) : $rule[1], '#' ) );
+			$length  = strlen( $rule[1] );
+			if ( preg_match( '#^' . $pattern . ( $end ? '$' : '' ) . '#', $path ) && ( $length > $longest || ( $length === $longest && $rule[0] ) ) ) {
+				$longest = $length;
+				$allowed = $rule[0];
+			}
+		}
+		return $allowed;
 	}
 }

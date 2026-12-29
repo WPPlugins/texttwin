@@ -13,11 +13,19 @@ function texttwin_uninstall_site() {
 	delete_option( 'texttwin_settings' );
 	delete_transient( 'texttwin_cache' );
 	delete_transient( 'texttwin_keys' );
+	delete_transient( 'texttwin_items' );
+	delete_transient( 'texttwin_lookup' );
 	delete_option( 'texttwin_changed' );
+	delete_option( 'texttwin_epoch' );
+	delete_option( 'texttwin_defaults' );
+	wp_clear_scheduled_hook( 'texttwin_rebuild' );
 	delete_option( 'texttwin_lock' );
 	delete_transient( 'texttwin_activated' );
 	delete_post_meta_by_key( '_texttwin_exclude' );
 	delete_option( 'texttwin_since' );
+	delete_option( 'texttwin_ai_visits' );
+	delete_option( 'texttwin_ai_log' );
+	delete_option( 'texttwin_ai_lock' );
 }
 
 if ( is_multisite() ) {

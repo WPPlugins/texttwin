@@ -53,7 +53,7 @@ class TextTwin_CLI {
 			return;
 		}
 		if ( 'full' === $which ) {
-			WP_CLI::line( $data['full'] );
+			WP_CLI::line( TextTwin_Builder::full() );
 			return;
 		}
 		$text = TextTwin_Builder::guide( sanitize_title( $which ) );

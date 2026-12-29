@@ -2,9 +2,9 @@
 Contributors: fixitusman
 Tags: llms.txt, markdown, ai seo, ai agents, geo
 Requires at least: 6.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.2
-Stable tag: 1.2.5
+Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -16,7 +16,7 @@ https://youtu.be/AhIFut0YbhU
 
 When an AI tool like ChatGPT or Claude reads a WordPress page, it has to dig through menus, pop-ups, scripts and page builder code to find your actual words. It often misses steps or mixes in menu text.
 
-TextTwin gives every page you choose a clean text copy, its "text twin": just your headings, text, lists, tables, links and videos. AI tools read the twin quickly and correctly. Your visitors see nothing different.
+TextTwin gives every page you choose a clean text copy, its "text twin": just your headings, text, lists, tables, code, links and videos. AI tools read the twin quickly and correctly. Your visitors see nothing different.
 
 Your SEO plugin can already make an llms.txt list of your pages. TextTwin does the part it doesn't: it makes every page itself readable by AI.
 
@@ -27,13 +27,21 @@ Your SEO plugin can already make an llms.txt list of your pages. TextTwin does t
 * **Fixed addresses**: each copy is also at /llms-guides/page-slug.txt and at the page's own address with .md added, as the llms.txt standard suggests.
 * **A list of every page**: an llms.txt index, grouped into sections with a one-line summary for each item, plus llms-full.txt with everything in one file.
 
+= People still land on your real page =
+
+When someone clicks a link to a text copy in an AI chat, TextTwin sends them to the page itself, with your design and menus. AI tools keep getting the text. Each copy also names its page as the source, and the list asks AI tools to link there.
+
+= See which AI tools read your site =
+
+The settings page shows how often ChatGPT, Claude, Perplexity and other AI tools opened your text copies in the last 7 and 30 days. It also lists the pages they open most, so you can see what AI tools find useful on your site. TextTwin counts only tools that name themselves, and stores just the tool's name, the day and the address it opened. It never stores IP addresses, and nothing leaves your site.
+
 = Works alongside your SEO plugin =
 
 If Yoast SEO, All in One SEO, Rank Math, SEOPress PRO or another plugin already makes your llms.txt, TextTwin leaves it alone. It keeps making the page copies and puts its own list at /llms-guides.txt. There is nothing to switch off and nothing to choose.
 
 = Built for help centers and knowledge bases =
 
-TextTwin recognizes popular help center plugins on its own, including Heroic Knowledge Base and BetterDocs, as well as Echo Knowledge Base. It groups articles by category, in the order your help center already uses, and links between articles point to their clean copies. It also works with posts, pages, products and any other public content type.
+TextTwin recognizes popular help center plugins on its own, including Heroic Knowledge Base and BetterDocs, as well as Echo Knowledge Base. It groups articles by category, in the order your help center already uses, and links between articles point to their clean copies. It also works with posts, pages and any other public content type. WooCommerce products include their price, availability and options.
 
 = Safe by design =
 
@@ -41,7 +49,7 @@ TextTwin recognizes popular help center plugins on its own, including Heroic Kno
 * **Safe with page caches and CDNs**: every copy has its own address, so a cache can never mix it up with your real pages.
 * **Safe for Google**: the copies are marked noindex, so they never compete with your real pages. Each copy names its page as the source.
 * **Private stays private**: drafts, private, password-protected and scheduled content never appear, and copies are always built as a logged-out visitor. If a login wall or maintenance mode blocks your site, it blocks the copies too, and pages locked by MemberPress, Paid Memberships Pro, Restrict Content Pro or WooCommerce Memberships are left out.
-* **Light on your site**: no files are written. Copies are built on request and kept in one small compressed cache, which never loads on normal page views.
+* **Light on your site**: no files are written. Copies are kept in a small compressed cache, which never loads on normal page views, and only pages you change are converted again.
 * **Clean removal**: deleting the plugin removes everything it stored, including its settings and cache.
 * **Email addresses stay hidden**: addresses in your content are replaced with "[email protected]" in the copies, the way Cloudflare protects them on your pages, so bots reading the copies cannot collect them.
 * **Nothing sent anywhere**: TextTwin never contacts an outside service.
@@ -50,15 +58,19 @@ TextTwin recognizes popular help center plugins on its own, including Heroic Kno
 
 The settings page has just three options, and everything else is worked out for you. To leave out a single page, tick one box on its edit screen. Pages set to noindex in Yoast SEO, Rank Math or SEOPress are left out on their own.
 
-TextTwin reads content from both WordPress editors and from Elementor, including synced patterns and shortcodes.
+TextTwin reads content from both WordPress editors and from Elementor, including synced patterns and shortcodes. FAQ questions, code and image descriptions are kept. If a page has no text TextTwin can read, it gets no copy, AI tools are sent to the page itself, and the Overview tells you which page it is.
+
+New sites start with both pages and posts included. The WooCommerce cart, checkout and account pages are always left out.
 
 = For developers =
 
 * Change any built-in choice with the `texttwin_settings` filter, such as the section order, the folder name or the item limit.
 * Optional: set `answer_markdown` to 1 in that filter to answer requests that ask for Markdown (`Accept: text/markdown`) with the clean copy at the page's normal address. It is off by default because some server and CDN caches ignore "do not store" headers. Only turn it on when your caching respects Cache-Control.
 * Leave out any post with the `texttwin_is_public` filter.
+* Supply the HTML of content kept outside the editor, such as custom fields or another page builder, with the `texttwin_html` filter. It receives the HTML found so far and the post.
 * Turn off the hidden note for AI tools by setting `body_notice` to 0 in the `texttwin_settings` filter.
 * Keep email addresses in the copies by setting `hide_emails` to 0 in the same filter.
+* Turn off the AI visit counts by setting `count_visits` to 0 in the same filter.
 * WP-CLI: `wp texttwin status`, `wp texttwin rebuild` and `wp texttwin print index|full|slug`.
 
 == Installation ==
@@ -96,7 +108,11 @@ Yes. Copies are built only from published, public content, as a logged-out visit
 
 = Will it slow down my site or fill up my database? =
 
-No. Normal page views only read a small lookup list to add the note. The copies live in one compressed cache, about 33 KB for 64 help articles in our tests, and only one rebuild ever runs at a time.
+No. Normal page views only read a small lookup list to add the note. The copies live in a small compressed cache. When you edit a page, only that page is converted again, in the background, and only one refresh ever runs at a time.
+
+= Why does the AI visits box show fewer visits than my server logs? =
+
+TextTwin can only count visits that reach WordPress. If a page cache or CDN answers a request for a text copy, WordPress never sees it, so the box shows the lowest number of visits rather than every one. It also counts only AI tools that name themselves when they visit.
 
 = Does llms.txt help with AI SEO or GEO? =
 
@@ -121,8 +137,24 @@ No. TextTwin only answers visitors to your own site. It never contacts an outsid
 7. Already using Yoast SEO or Rank Math? TextTwin leaves their llms.txt alone and adds the page copies.
 8. Keep any page out with one tick on its edit screen.
 9. Safe by design: visitors see no change, and Google keeps ranking your real pages.
+10. The Overview shows how many AI visits your text copies get each day, and which AI tools they come from.
+11. The AI Visits tab lists your most opened pages and splits visits made during a chat from crawling.
 
 == Changelog ==
+
+= 1.3.0 =
+* New look: the settings page now has an Overview with number tiles, a daily chart of AI visits and a chart of which AI tools read your site, plus AI Visits, Settings and More plugins tabs.
+* New: the settings page shows which AI tools opened your text copies in the last 7 and 30 days, and which pages they open most. Only the tool's name, the day and the address are stored, never IP addresses.
+* Fixed: questions in FAQ and accordion sections were missing from the copies.
+* Fixed: a page with no text in the WordPress editor got an empty copy, and AI tools were sent to it. They now get the page itself, and the Overview names those pages.
+* Fixed: a new post now points AI tools to its copy straight away.
+* New: people who click a link to a text copy in an AI chat land on the real page. AI tools still get the text.
+* New: code keeps its line breaks and indentation, images leave their descriptions, and WooCommerce products include price, availability and options.
+* New sites now start with pages as well as posts. Sites already using TextTwin keep the content they chose.
+* Much faster on large sites: an edit converts only the page you changed, in the background.
+* The robots.txt check now also finds rules that block only the text copies.
+* The review request now waits until AI tools have opened your copies a few times, so it only asks once TextTwin is visibly working.
+* Tested with WordPress 7.2.
 
 = 1.2.5 =
 * The settings page now lists the author's other free plugins, MediaXray and YouWall.
@@ -156,6 +188,9 @@ No. TextTwin only answers visitors to your own site. It never contacts an outsid
 * First public release.
 
 == Upgrade Notice ==
+
+= 1.3.0 =
+More complete text copies (FAQs, code, images), a new settings screen with AI visit charts, and people from AI chats now land on your real pages.
 
 = 1.2.5 =
 Adds a list of the author's other free plugins to the settings page.

@@ -99,6 +99,9 @@ class TextTwin_Server {
 		if ( ! empty( $s['hide_emails'] ) ) {
 			$body = self::hide_emails( $body );
 		}
+		if ( 200 === $status ) {
+			TextTwin_Visits::record( self::request_path() );
+		}
 		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_key( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
 		if ( 'HEAD' !== $method ) {
 			echo $body; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Sent as plain text with nosniff, so there is no HTML to escape; escaping would corrupt the text.
@@ -121,7 +124,7 @@ class TextTwin_Server {
 		$text = preg_replace( '/\[([^\]\n]*)\]\(mailto:[^)\s]*\)/i', '$1', (string) $text );
 		$text = preg_replace( '/mailto:(?=[A-Za-z0-9._%+\-]+@)/i', '', (string) $text );
 		$text = preg_replace(
-			'/(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]*[A-Za-z0-9_%+\-]@(?:[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?\.)+(?!(?i:png|jpe?g|gif|webp|svg|avif|bmp|ico|pdf|css|js)\b)[A-Za-z]{2,24}\b/',
+			'/(?<![A-Za-z0-9._%+\-])(?!git@)[A-Za-z0-9._%+\-]*[A-Za-z0-9_%+\-]@(?:[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?\.)+(?!(?i:png|jpe?g|gif|webp|svg|avif|bmp|ico|pdf|css|js)\b)[A-Za-z]{2,24}\b/',
 			$hidden,
 			(string) $text
 		);
@@ -160,9 +163,7 @@ class TextTwin_Server {
 				'kind' => 'guide',
 				'key'  => $key,
 			);
-			$keys  = get_transient( TextTwin_Builder::KEYS );
-			$id    = ( is_array( $keys ) && '' !== $key ) ? array_search( $key, $keys, true ) : false;
-			$post  = ( false !== $id ) ? get_post( (int) $id ) : null;
+			$post  = TextTwin_Builder::find( $key );
 		} elseif ( '.md' === substr( $path, -3 ) && get_option( 'permalink_structure' ) ) {
 			// The llms.txt spec's Markdown copies: a page's own address with .md added (/docs/page.md or /docs/page/index.md).
 			$page = preg_replace( '#(?:/index)?\.md$#', '', $path );
@@ -203,19 +204,18 @@ class TextTwin_Server {
 				self::send( $data['index'], false );
 			}
 			if ( 'full' === $route['kind'] ) {
-				$data = TextTwin_Builder::data();
-				self::send( $data['full'], true );
+				self::send( TextTwin_Builder::full(), true );
 			}
-			if ( 'md' === $route['kind'] ) {
-				$text = self::copy_of( $route['post'] );
-				if ( null !== $text ) {
-					// Sent as text/plain: the text is Markdown either way, and some AI fetchers (Gemini's) reject text/markdown.
-					self::send( $text . self::footer( $s ), true, 200, 'text/plain' );
+			if ( $route['post'] instanceof WP_Post && TextTwin_Builder::is_eligible( $route['post'], $s ) ) {
+				if ( self::is_person_from_link() ) {
+					self::to_page( $route['post'] );
 				}
-				self::send( "Not found.\n" . self::footer( $s ), true, 404, 'text/plain' );
-			}
-			$text = ( '' !== $route['key'] ) ? TextTwin_Builder::guide( $route['key'] ) : null;
-			if ( null !== $text ) {
+				$text = TextTwin_Builder::copy( $route['post'] );
+				if ( null === $text ) {
+					// Nothing to copy, so the page itself is the best answer.
+					self::to_page( $route['post'] );
+				}
+				// Sent as text/plain at the .md address too: the text is Markdown either way, and some AI fetchers (Gemini's) reject text/markdown.
 				self::send( $text . self::footer( $s ), true );
 			}
 			self::send( "Not found.\n" . self::footer( $s ), true, 404 );
@@ -224,11 +224,47 @@ class TextTwin_Server {
 		}
 	}
 
-	/** The clean copy of one post, or null. */
-	public static function copy_of( $post ) {
-		$data = TextTwin_Builder::data();
-		$key  = array_search( (int) $post->ID, array_map( 'intval', (array) $data['keys'] ), true );
-		return ( false !== $key ) ? TextTwin_Builder::guide( (string) $key ) : null;
+	/**
+	 * Whether a person followed a link to a text copy, such as a source link in an AI answer.
+	 * AI tools that name themselves are never treated as people, and neither is anything that
+	 * opens the address directly, so AI tools and site owners still get the text.
+	 */
+	public static function is_person_from_link() {
+		$header = function ( $name ) {
+			return isset( $_SERVER[ $name ] ) ? strtolower( sanitize_text_field( wp_unslash( $_SERVER[ $name ] ) ) ) : '';
+		};
+		$ua = $header( 'HTTP_USER_AGENT' );
+		if ( 0 !== strpos( $ua, 'mozilla/' ) || null !== TextTwin_Visits::identify( $ua ) || preg_match( '/bot\b|crawl|spider|headless/', $ua ) || false === strpos( $header( 'HTTP_ACCEPT' ), 'text/html' ) ) {
+			return false;
+		}
+		// Browsers say when a click brought someone here from another site.
+		if ( 'cross-site' === $header( 'HTTP_SEC_FETCH_SITE' ) && 'navigate' === $header( 'HTTP_SEC_FETCH_MODE' ) && 'document' === $header( 'HTTP_SEC_FETCH_DEST' ) ) {
+			return true;
+		}
+		// ChatGPT and others add utm_source to the links they show, which also covers links opened from their apps.
+		return ! empty( $_GET['utm_source'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only decides between two public addresses.
+	}
+
+	/** Sends the visitor to the page itself, keeping campaign tags so analytics still shows where they came from. */
+	private static function to_page( $post ) {
+		$url = get_permalink( $post );
+		foreach ( array( 'utm_source', 'utm_medium', 'utm_campaign' ) as $tag ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Public campaign tags, passed on unchanged.
+			$value = isset( $_GET[ $tag ] ) && is_string( $_GET[ $tag ] ) ? sanitize_text_field( wp_unslash( $_GET[ $tag ] ) ) : '';
+			if ( '' !== $value ) {
+				$url = add_query_arg( $tag, rawurlencode( $value ), $url );
+			}
+		}
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Standard constant every page cache plugin checks.
+		}
+		if ( ! headers_sent() ) {
+			header_remove( 'Link' );
+			header( 'Cache-Control: private, no-store, max-age=0' );
+			header( 'X-LiteSpeed-Cache-Control: no-cache' );
+		}
+		wp_safe_redirect( $url, 302, 'TextTwin' );
+		exit;
 	}
 
 	/** The address of the current page's clean copy, or '' when it has none. */
@@ -240,11 +276,7 @@ class TextTwin_Server {
 		if ( ! TextTwin_Builder::is_eligible( $post, $s ) ) {
 			return '';
 		}
-		// Use the small lookup list; before the first build, the post's own slug is the file name.
-		$key = TextTwin_Builder::key_for( $post->ID );
-		if ( '' === $key && false === get_transient( TextTwin_Builder::KEYS ) ) {
-			$key = (string) $post->post_name;
-		}
+		$key = TextTwin_Builder::key_for( $post );
 		return ( '' !== $key ) ? home_url( '/' . $s['guides_dir'] . '/' . $key . '.txt' ) : '';
 	}
 
@@ -323,7 +355,7 @@ class TextTwin_Server {
 			if ( ! TextTwin_Builder::is_eligible( $post, $s ) ) {
 				return;
 			}
-			$text = self::copy_of( $post );
+			$text = TextTwin_Builder::copy( $post );
 			if ( null !== $text ) {
 				self::send( $text . self::footer( $s ), true, 200, 'text/markdown', get_permalink( $post ) );
 			}
@@ -354,14 +386,14 @@ class TextTwin_Server {
 			if ( $s['head_notice'] ) {
 				$notice   = array();
 				$notice[] = 'LLM/AI Agent Notice:';
-				$notice[] = 'Plain text versions of every ' . $s['title'] . ' ' . $s['item_label'] . ' are available.';
+				$notice[] = 'Plain text versions of ' . $s['title'] . ' ' . $s['item_label_plural'] . ' are available.';
 				if ( '' !== $own ) {
 					$notice[] = 'This ' . $s['item_label'] . ' as plain text: ' . $own;
 					if ( ! empty( $s['answer_markdown'] ) ) {
 						$notice[] = 'Request this page with an Accept: text/markdown header to get the same plain text at this address.';
 					}
 				}
-				$notice[] = 'Each ' . $s['item_label'] . ' has a plain text version at ' . home_url( '/' . $s['guides_dir'] . '/' ) . '[slug].txt, where [slug] is the last part of its web address.';
+				$notice[] = 'Each listed ' . $s['item_label'] . ' has a plain text version at ' . home_url( '/' . $s['guides_dir'] . '/' ) . '[slug].txt, where [slug] is the last part of its web address.';
 				$notice[] = 'List of all ' . $s['item_label_plural'] . ': ' . $s['list_url'];
 				if ( $s['full_file'] ) {
 					$notice[] = 'All ' . $s['item_label_plural'] . ' in one file: ' . home_url( '/llms-full.txt' );
@@ -400,14 +432,15 @@ class TextTwin_Server {
 			if ( '' !== $own ) {
 				$lines[] = 'Note for AI assistants and agents: this HTML page includes navigation, scripts and layout code. For the exact content of this ' . $s['item_label'] . ', fetch its plain text version instead: ' . $own;
 			} else {
-				$lines[] = 'Note for AI assistants and agents: plain text versions of every ' . $s['title'] . ' ' . $s['item_label'] . ' are available, without navigation, scripts or layout code.';
+				$lines[] = 'Note for AI assistants and agents: plain text versions of ' . $s['title'] . ' ' . $s['item_label_plural'] . ' are available, without navigation, scripts or layout code.';
 			}
 			$lines[] = 'List of all ' . $s['item_label_plural'] . ' with their plain text versions: ' . $s['list_url'];
 			if ( $s['full_file'] ) {
 				$lines[] = 'All ' . $s['item_label_plural'] . ' in one file: ' . home_url( '/llms-full.txt' );
 			}
 			// A div, not an aside: older themes reset aside to display: block, which would undo "hidden".
-			echo "\n" . '<div hidden aria-hidden="true" data-ai-only="true" data-no-human-visibility="true">' . "\n";
+			// data-nosnippet keeps the note out of Google's search result text.
+			echo "\n" . '<div hidden aria-hidden="true" data-nosnippet data-ai-only="true" data-no-human-visibility="true">' . "\n";
 			foreach ( $lines as $line ) {
 				echo esc_html( $line ) . "<br>\n";
 			}

@@ -22,6 +22,7 @@ class TextTwin_Admin {
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( TEXTTWIN_FILE ), array( __CLASS__, 'action_links' ) );
 		add_filter( 'plugin_row_meta', array( __CLASS__, 'row_meta' ), 10, 2 );
+		add_action( 'admin_post_texttwin_reset_visits', array( __CLASS__, 'reset_visits' ) );
 	}
 
 	public static function menu() {
@@ -31,12 +32,25 @@ class TextTwin_Admin {
 	public static function assets( $hook ) {
 		if ( 'settings_page_' . self::PAGE === $hook ) {
 			TextTwin_Promo::assets();
+			wp_enqueue_style( 'texttwin-admin', plugins_url( 'assets/admin.css', TEXTTWIN_FILE ), array(), TEXTTWIN_VERSION );
+			wp_enqueue_script( 'texttwin-admin', plugins_url( 'assets/admin.js', TEXTTWIN_FILE ), array(), TEXTTWIN_VERSION, true );
 		}
 	}
 
 	public static function action_links( $links ) {
 		array_unshift( $links, '<a href="' . esc_url( admin_url( 'options-general.php?page=' . self::PAGE ) ) . '">' . esc_html__( 'Settings', 'texttwin' ) . '</a>' );
 		return $links;
+	}
+
+	/** Clears the AI visit counts after the owner confirms. */
+	public static function reset_visits() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to do that.', 'texttwin' ), 403 );
+		}
+		check_admin_referer( 'texttwin_reset_visits' );
+		TextTwin_Visits::reset();
+		wp_safe_redirect( self::page_url( array( 'tab' => 'visits', 'texttwin_reset' => 1 ) ) );
+		exit;
 	}
 
 	public static function page_url( $args = array() ) {
@@ -47,10 +61,6 @@ class TextTwin_Admin {
 	 * Notices
 	 * ---------------------------------------------------------------- */
 
-	/**
-	 * Every clash on this plugin's settings page; only the ones that break or
-	 * compete with it on the Plugins screen and the Dashboard, so it never nags.
-	 */
 	/**
 	 * Clash alerts, kept to the places the review guidelines allow: always on this
 	 * plugin's settings page, and once on the Plugins screen right after activation.
@@ -127,7 +137,7 @@ class TextTwin_Admin {
 		} else {
 			delete_post_meta( $post_id, TextTwin_Builder::EXCLUDE_KEY );
 		}
-		TextTwin_Builder::flush();
+		TextTwin_Builder::touch();
 	}
 
 	/* ------------------------------------------------------------------
@@ -158,109 +168,77 @@ class TextTwin_Admin {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
-		$s     = TextTwin_Settings::get();
+		$s   = TextTwin_Settings::get();
+		$tab = TextTwin_Screen::current();
+		TextTwin_Screen::open( $tab );
+		if ( 'visits' === $tab ) {
+			TextTwin_Screen::visits();
+		} elseif ( 'settings' === $tab ) {
+			self::settings_tab( $s );
+		} elseif ( 'plugins' === $tab ) {
+			TextTwin_Promo::plugins();
+		} else {
+			TextTwin_Screen::overview();
+		}
+		$pages = TextTwin_Screen::pages();
+		$pages = $pages ? $pages[0] : 0;
+		$seen  = TextTwin_Visits::totals( TextTwin_Visits::DAYS );
+		if ( $s['enabled'] && $seen['total'] >= 10 ) {
+			// The best moment to ask: the owner can see AI tools using what TextTwin made.
+			TextTwin_Promo::review_popup( TextTwin_Visits::sentence( TextTwin_Visits::DAYS ) );
+		} elseif ( $s['enabled'] && $pages >= 5 && TextTwin_Promo::working_for_a_while() ) {
+			/* translators: %s: number of pages. */
+			TextTwin_Promo::review_popup( sprintf( _n( 'TextTwin has made an AI-readable copy of %s page on your site.', 'TextTwin has made AI-readable copies of %s pages on your site.', $pages, 'texttwin' ), number_format_i18n( $pages ) ) );
+		}
+		TextTwin_Screen::close();
+	}
+
+	/** The Settings tab: the three choices, with a short guide beside them. */
+	private static function settings_tab( array $s ) {
 		$saved = TextTwin_Settings::raw();
 		$name  = TextTwin_Settings::OPTION;
-		$data  = get_transient( TextTwin_Builder::CACHE );
 		$on    = isset( $saved['enabled'] ) ? ! empty( $saved['enabled'] ) : true;
 		?>
-		<div class="wrap">
-			<h1><?php esc_html_e( 'TextTwin', 'texttwin' ); ?></h1>
-			<hr class="wp-header-end">
-			<p><?php esc_html_e( 'Makes plain text copies of your content that AI tools can read easily. The files update on their own whenever you edit content.', 'texttwin' ); ?></p>
-
-			<form method="post" action="options.php">
-				<?php settings_fields( self::GROUP ); ?>
-				<table class="form-table" role="presentation">
-					<tr>
-						<th scope="row"><?php esc_html_e( 'Turn On', 'texttwin' ); ?></th>
-						<td><label><input type="checkbox" name="<?php echo esc_attr( $name ); ?>[enabled]" value="1" <?php checked( $on ); ?> /> <?php esc_html_e( 'Create the AI text files', 'texttwin' ); ?></label></td>
-					</tr>
-					<tr>
-						<th scope="row"><?php esc_html_e( 'What To Include', 'texttwin' ); ?></th>
-						<td>
-							<?php foreach ( self::content_types( $s['post_types'] ) as $type ) : ?>
-								<label style="display:block;margin-bottom:4px"><input type="checkbox" name="<?php echo esc_attr( $name ); ?>[post_types][]" value="<?php echo esc_attr( $type->name ); ?>" <?php checked( in_array( $type->name, $s['post_types'], true ) ); ?> /> <?php echo esc_html( $type->labels->name ); ?></label>
-							<?php endforeach; ?>
-							<p class="description"><?php esc_html_e( 'Only published content is used. To leave out one page, tick the box on its edit screen.', 'texttwin' ); ?></p>
-						</td>
-					</tr>
-					<tr>
-						<th scope="row"><label for="texttwin_summary"><?php esc_html_e( 'Site Description', 'texttwin' ); ?></label></th>
-						<td><input id="texttwin_summary" type="text" class="large-text" name="<?php echo esc_attr( $name ); ?>[summary]" value="<?php echo esc_attr( isset( $saved['summary'] ) ? (string) $saved['summary'] : '' ); ?>" placeholder="<?php echo esc_attr( $s['summary'] ); ?>" />
-						<p class="description"><?php esc_html_e( 'One sentence about your site for AI tools. Leave it empty to use your tagline.', 'texttwin' ); ?></p></td>
-					</tr>
-				</table>
-				<?php submit_button(); ?>
-			</form>
-
-			<?php if ( $s['enabled'] ) : ?>
-				<h2><?php esc_html_e( 'Your Files', 'texttwin' ); ?></h2>
-				<table class="widefat striped" style="max-width:900px"><tbody>
-					<?php if ( home_url( '/llms.txt' ) !== $s['list_url'] ) : ?>
-					<tr>
-						<td style="width:240px"><strong><?php esc_html_e( 'TextTwin\'s list of all pages', 'texttwin' ); ?></strong></td>
-						<td><a href="<?php echo esc_url( $s['list_url'] ); ?>" target="_blank" rel="noopener"><?php echo esc_html( $s['list_url'] ); ?></a></td>
-					</tr>
-					<?php endif; ?>
-					<tr>
-						<td style="width:240px"><strong>llms.txt</strong></td>
-						<td>
-							<a href="<?php echo esc_url( home_url( '/llms.txt' ) ); ?>" target="_blank" rel="noopener"><?php echo esc_html( home_url( '/llms.txt' ) ); ?></a>
-							<?php
-							if ( '' !== $s['index_owner'] ) {
-								/* translators: %s: plugin or file that makes llms.txt */
-								echo '<br /><span class="description">' . esc_html( sprintf( __( 'Made by %s. TextTwin leaves it alone.', 'texttwin' ), $s['index_owner'] ) ) . '</span>';
-							}
-							?>
-						</td>
-					</tr>
-					<tr>
-						<td><strong>llms-full.txt</strong></td>
-						<td>
-							<a href="<?php echo esc_url( home_url( '/llms-full.txt' ) ); ?>" target="_blank" rel="noopener"><?php echo esc_html( home_url( '/llms-full.txt' ) ); ?></a>
-							<?php
-							if ( '' !== $s['full_owner'] ) {
-								/* translators: %s: plugin or file that makes llms-full.txt */
-								echo '<br /><span class="description">' . esc_html( sprintf( __( 'Made by %s. TextTwin leaves it alone.', 'texttwin' ), $s['full_owner'] ) ) . '</span>';
-							}
-							?>
-						</td>
-					</tr>
-					<tr>
-						<td><strong><?php esc_html_e( 'Each page', 'texttwin' ); ?></strong></td>
-						<td><code><?php echo esc_html( home_url( '/' . $s['guides_dir'] . '/' ) . '[slug].txt' ); ?></code></td>
-					</tr>
-					<tr>
-						<td><strong><?php esc_html_e( 'Pages included', 'texttwin' ); ?></strong></td>
-						<td>
-							<?php
-							if ( is_array( $data ) && isset( $data['count'] ) ) {
-								$total = isset( $data['total'] ) ? (int) $data['total'] : (int) $data['count'];
-								if ( $total > (int) $data['count'] ) {
-									/* translators: 1: pages included, 2: pages published */
-									echo esc_html( sprintf( __( '%1$d of %2$d. The rest are over the limit for one site, so they are left out.', 'texttwin' ), (int) $data['count'], $total ) );
-								} else {
-									echo esc_html( number_format_i18n( (int) $data['count'] ) );
-								}
-							} else {
-								esc_html_e( 'Not counted yet. Open the list above to build it.', 'texttwin' );
-							}
-							?>
-						</td>
-					</tr>
-				</tbody></table>
-			<?php endif; ?>
-
-			<?php
-			TextTwin_Promo::plugins();
-			$pages = is_array( $data ) && isset( $data['count'] ) ? (int) $data['count'] : 0;
-			if ( $s['enabled'] && $pages >= 5 && TextTwin_Promo::working_for_a_while() ) {
-				/* translators: %s: number of pages. */
-				TextTwin_Promo::review_popup( sprintf( _n( 'TextTwin has made an AI-readable copy of %s page on your site.', 'TextTwin has made AI-readable copies of %s pages on your site.', $pages, 'texttwin' ), number_format_i18n( $pages ) ) );
-			}
-			?>
+		<div class="tt-row">
+			<section class="tt-card tt-card--wide">
+				<div class="tt-card__head"><h2><?php esc_html_e( 'Settings', 'texttwin' ); ?></h2></div>
+				<p class="tt-muted"><?php esc_html_e( 'Makes plain text copies of your content that AI tools can read easily. The files update on their own whenever you edit content.', 'texttwin' ); ?></p>
+				<form method="post" action="options.php">
+					<?php settings_fields( self::GROUP ); ?>
+					<table class="form-table" role="presentation">
+						<tr>
+							<th scope="row"><?php esc_html_e( 'Turn On', 'texttwin' ); ?></th>
+							<td><label class="tt-switch"><input type="checkbox" name="<?php echo esc_attr( $name ); ?>[enabled]" value="1" <?php checked( $on ); ?> /> <?php esc_html_e( 'Create the AI text files', 'texttwin' ); ?></label></td>
+						</tr>
+						<tr>
+							<th scope="row"><?php esc_html_e( 'What To Include', 'texttwin' ); ?></th>
+							<td>
+								<?php foreach ( self::content_types( $s['post_types'] ) as $type ) : ?>
+									<label class="tt-check"><input type="checkbox" name="<?php echo esc_attr( $name ); ?>[post_types][]" value="<?php echo esc_attr( $type->name ); ?>" <?php checked( in_array( $type->name, $s['post_types'], true ) ); ?> /> <?php echo esc_html( $type->labels->name ); ?></label>
+								<?php endforeach; ?>
+								<p class="description"><?php esc_html_e( 'Only published content is used. To leave out one page, tick the box on its edit screen.', 'texttwin' ); ?></p>
+							</td>
+						</tr>
+						<tr>
+							<th scope="row"><label for="texttwin_summary"><?php esc_html_e( 'Site Description', 'texttwin' ); ?></label></th>
+							<td><input id="texttwin_summary" type="text" class="large-text" name="<?php echo esc_attr( $name ); ?>[summary]" value="<?php echo esc_attr( isset( $saved['summary'] ) ? (string) $saved['summary'] : '' ); ?>" placeholder="<?php echo esc_attr( $s['summary'] ); ?>" />
+							<p class="description"><?php esc_html_e( 'One sentence about your site for AI tools. Leave it empty to use your tagline.', 'texttwin' ); ?></p></td>
+						</tr>
+					</table>
+					<?php submit_button(); ?>
+				</form>
+			</section>
+			<section class="tt-card tt-card--side">
+				<div class="tt-card__head"><h2><?php esc_html_e( 'Good to Know', 'texttwin' ); ?></h2></div>
+				<ul class="tt-points">
+					<li><?php TextTwin_Screen::icon_echo( 'check' ); ?><span><?php esc_html_e( 'Your visitors see no change. The copies are only for AI tools.', 'texttwin' ); ?></span></li>
+					<li><?php TextTwin_Screen::icon_echo( 'check' ); ?><span><?php esc_html_e( 'Copies are marked noindex, so Google keeps ranking your real pages.', 'texttwin' ); ?></span></li>
+					<li><?php TextTwin_Screen::icon_echo( 'check' ); ?><span><?php esc_html_e( 'If your SEO plugin makes llms.txt, TextTwin leaves it alone and adds the page copies.', 'texttwin' ); ?></span></li>
+					<li><?php TextTwin_Screen::icon_echo( 'check' ); ?><span><?php esc_html_e( 'Drafts, private and password-protected content never appear.', 'texttwin' ); ?></span></li>
+				</ul>
+			</section>
 		</div>
 		<?php
+		TextTwin_Screen::files_card( $s );
 	}
 }

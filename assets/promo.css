@@ -31,3 +31,4 @@
 .texttwin-app .button-primary:hover, .texttwin-app .button-primary:focus { background: var(--texttwin-brand-dark); border-color: var(--texttwin-brand-dark); color: #fff; }
 .texttwin-app .button:not(.button-primary) { color: var(--texttwin-brand); border-color: var(--texttwin-brand); }
 .texttwin-app__state { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: #008a20; }
+

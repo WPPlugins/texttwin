@@ -69,20 +69,49 @@ class TextTwin_Settings {
 		);
 	}
 
+	/** Option holding the version whose defaults this site uses. */
+	const DEFAULTS = 'texttwin_defaults';
+
 	/** Runs on activation: clears the cache and flags the one-time clash check. */
 	public static function activate() {
+		self::upgrade();
 		TextTwin_Builder::flush();
 		set_transient( 'texttwin_activated', 1, HOUR_IN_SECONDS );
 	}
 
-	/** Content to use before the first save: a recognized helpdesk plugin, otherwise blog posts. */
+	/**
+	 * Until 1.3.0 a site that never saved its settings got blog posts only. Sites that already
+	 * ran TextTwin keep exactly that, saved as their own choice; new sites get pages as well.
+	 */
+	public static function upgrade() {
+		if ( get_option( self::DEFAULTS ) ) {
+			return;
+		}
+		$used = ( false !== get_option( TextTwin_Builder::CHANGED ) || false !== get_option( 'texttwin_since' ) );
+		update_option( self::DEFAULTS, '2', true );
+		$saved = self::raw();
+		if ( $used && empty( $saved['post_types'] ) ) {
+			$saved['enabled']    = isset( $saved['enabled'] ) ? $saved['enabled'] : 1;
+			$saved['post_types'] = array( 'post' );
+			foreach ( self::known_sources() as $source ) {
+				if ( post_type_exists( $source[0] ) ) {
+					$saved['post_types'] = array( $source[0] );
+					break;
+				}
+			}
+			update_option( self::OPTION, $saved );
+		}
+		self::reset_cache();
+	}
+
+	/** Content to use before the first save: a recognized helpdesk plugin, otherwise pages, posts and products. */
 	public static function detect_types() {
 		foreach ( self::known_sources() as $source ) {
 			if ( post_type_exists( $source[0] ) ) {
 				return array( $source[0] );
 			}
 		}
-		return array( 'post' );
+		return ( function_exists( 'WC' ) && post_type_exists( 'product' ) ) ? array( 'page', 'product', 'post' ) : array( 'page', 'post' );
 	}
 
 	/** Grouping and item words worked out from the chosen content, so nobody has to set them. */
@@ -157,6 +186,7 @@ class TextTwin_Settings {
 			'cache_hours'       => 12,
 			'browser_cache'     => 900,
 			'answer_markdown'   => 0,
+			'count_visits'      => 1,
 		);
 	}
 
@@ -209,6 +239,7 @@ class TextTwin_Settings {
 		$s['answer_markdown'] = empty( $s['answer_markdown'] ) ? 0 : 1;
 		$s['body_notice']     = empty( $s['body_notice'] ) ? 0 : 1;
 		$s['hide_emails']     = empty( $s['hide_emails'] ) ? 0 : 1;
+		$s['count_visits']    = empty( $s['count_visits'] ) ? 0 : 1;
 		$order                = array();
 		foreach ( self::lines( $s['section_order'] ) as $slug ) {
 			$slug = sanitize_title( $slug );

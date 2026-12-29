@@ -24,9 +24,23 @@ class TextTwin_Converter {
 	/** @var string Guides folder used when building text file addresses. */
 	private static $guides_dir = 'llms-guides';
 
+	/** @var array Last parts of the site's own addresses linked from the text being converted, as slug => true. */
+	private static $linked = array();
+
+	/** @var array Code blocks set aside during the conversion, so nothing touches their spacing. */
+	private static $code = array();
+
+	/** @var array Image descriptions already used in the text being converted, as text => true. */
+	private static $images = array();
+
 	public static function configure( array $link_map, $guides_dir ) {
 		self::$link_map   = $link_map;
 		self::$guides_dir = (string) $guides_dir;
+	}
+
+	/** Which of the site's own addresses the last converted text linked to. */
+	public static function linked_slugs() {
+		return array_map( 'strval', array_keys( self::$linked ) );
 	}
 
 	/* ------------------------------------------------------------------
@@ -127,9 +141,6 @@ class TextTwin_Converter {
 
 	/** Points a link to one of the site's own included pages at that page's text version. */
 	public static function map_internal_url( $url ) {
-		if ( ! self::$link_map ) {
-			return $url;
-		}
 		$host  = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
 		$parts = wp_parse_url( $url );
 		if ( ! is_array( $parts ) || empty( $parts['host'] ) ) {
@@ -147,6 +158,7 @@ class TextTwin_Converter {
 		}
 		$segments = explode( '/', $path );
 		$slug     = strtolower( (string) end( $segments ) );
+		self::$linked[ $slug ] = true;
 		return isset( self::$link_map[ $slug ] ) ? self::guide_url( self::$link_map[ $slug ] ) : $url;
 	}
 
@@ -258,6 +270,143 @@ class TextTwin_Converter {
 	}
 
 	/* ------------------------------------------------------------------
+	 * Code, buttons and images
+	 * ---------------------------------------------------------------- */
+
+	/** Sets code blocks aside, with their line breaks and indentation, until restore_code(). */
+	public static function keep_code( $html ) {
+		if ( false === stripos( $html, '<pre' ) ) {
+			return $html;
+		}
+		return self::re_cb(
+			'#<pre\b([^>]*+)>' . self::inner( 'pre' ) . '</pre\s*>#i',
+			function ( $m ) {
+				$verse = ( false !== stripos( $m[1], 'wp-block-verse' ) );
+				$tags  = $m[1] . ( preg_match( '#^\s*<code\b([^>]*+)>#i', $m[2], $inner ) ? ' ' . $inner[1] : '' );
+				$text  = TextTwin_Converter::re( '#<br\s*/?>#i', "\n", $m[2] );
+				$text  = str_replace( array( "\r\n", "\r" ), "\n", TextTwin_Converter::decode( TextTwin_Converter::strip( $text ) ) );
+				$text  = trim( rtrim( $text, TextTwin_Converter::WS ), "\n" );
+				if ( '' === trim( $text, TextTwin_Converter::WS ) ) {
+					return "\n\n";
+				}
+				$language = preg_match( '/\blang(?:uage)?-([a-z0-9+#]{1,20})\b/i', $tags, $found ) ? strtolower( $found[1] ) : '';
+				return "\n\n" . TextTwin_Converter::set_aside( $text, $language, $verse ) . "\n\n";
+			},
+			$html
+		);
+	}
+
+	/** Stores one block and returns the mark that stands in for it. */
+	public static function set_aside( $text, $language, $plain ) {
+		self::$code[] = array( (string) $text, (string) $language, (bool) $plain );
+		return "\x02" . ( count( self::$code ) - 1 ) . "\x02";
+	}
+
+	/** Puts the code blocks back, fenced as Markdown and lined up with the list item they belong to. */
+	public static function restore_code( $text ) {
+		if ( ! self::$code ) {
+			return $text;
+		}
+		$code = self::$code;
+		$text = self::re_cb(
+			'/^( *)\x02(\d+)\x02$/m',
+			function ( $m ) use ( $code ) {
+				if ( ! isset( $code[ (int) $m[2] ] ) ) {
+					return '';
+				}
+				list( $body, $language, $plain ) = $code[ (int) $m[2] ];
+				if ( ! $plain ) {
+					$fence = '```';
+					while ( false !== strpos( $body, $fence ) ) {
+						$fence .= '`';
+					}
+					$body = $fence . $language . "\n" . $body . "\n" . $fence;
+				}
+				return $m[1] . str_replace( "\n", "\n" . $m[1], $body );
+			},
+			$text
+		);
+		// A mark in the middle of a line, such as in a table cell, becomes one line of code.
+		return self::re_cb(
+			'/\x02(\d+)\x02/',
+			function ( $m ) use ( $code ) {
+				return isset( $code[ (int) $m[1] ] ) ? '`' . str_replace( '`', "'", TextTwin_Converter::squash( $code[ (int) $m[1] ][0] ) ) . '`' : '';
+			},
+			$text
+		);
+	}
+
+	/**
+	 * Questions in FAQ sections are often buttons that open the answer. Those keep their words;
+	 * every other button (Subscribe, Copy, Add to cart) is left for remove_elements() to drop.
+	 */
+	public static function keep_toggles( $html ) {
+		if ( false === stripos( $html, '<button' ) || preg_match_all( '#<button\b#i', $html ) - preg_match_all( '#</button\s*>#i', $html ) > 50 ) {
+			return $html;
+		}
+		$words = function ( $inner ) {
+			// The plus, minus and arrow signs next to the question.
+			$inner = TextTwin_Converter::re( '#<(span|i)\b[^>]*\saria-hidden\s*=\s*["\']?true[^>]*+>[^<]*+</\1\s*>#i', '', $inner );
+			$inner = TextTwin_Converter::remove_elements( $inner, array( 'svg' ) );
+			return trim( $inner, TextTwin_Converter::WS );
+		};
+		$button = '#<button\b([^>]*+)>' . self::inner( 'button' ) . '</button\s*>#i';
+		// Inside a heading the button is the heading.
+		$html = self::re_cb(
+			'#<h([1-6])\b[^>]*+>((?:[^<]++|<(?!/h\1\s*>))*+)</h\1\s*>#i',
+			function ( $m ) use ( $button, $words ) {
+				if ( false === stripos( $m[0], '<button' ) ) {
+					return $m[0];
+				}
+				return TextTwin_Converter::re_cb(
+					$button,
+					function ( $b ) use ( $words ) {
+						return $words( $b[2] );
+					},
+					$m[0]
+				);
+			},
+			$html
+		);
+		// Elsewhere, a button that opens or closes a part of the page.
+		return self::re_cb(
+			$button,
+			function ( $m ) use ( $words ) {
+				if ( ! preg_match( '/\saria-(?:expanded|controls)\s*=/i', $m[1] ) || preg_match( '/\saria-haspopup\s*=|(?:^|[\s"\'_-])(?:nav|menu|search|cart|modal|popup|share|copy|close|dropdown|hamburger)(?:[\s"\'_-]|$)/i', $m[1] ) ) {
+					return $m[0];
+				}
+				$text = TextTwin_Converter::squash( TextTwin_Converter::strip( $words( $m[2] ) ) );
+				return ( '' === $text ) ? '' : '<p><strong>' . $text . '</strong></p>';
+			},
+			$html
+		);
+	}
+
+	/** The description of an image worth keeping, or '' for icons, file names and repeats. */
+	public static function image_text( $tag ) {
+		$alt = self::squash( str_replace( array( '[', ']' ), array( '(', ')' ), self::strip( self::attr( $tag, 'alt' ) ) ) );
+		if ( '' === $alt || mb_strlen( $alt ) < 3 || isset( self::$images[ $alt ] ) ) {
+			return '';
+		}
+		if ( preg_match( '/\srole\s*=\s*["\']?(?:presentation|none)\b|\saria-hidden\s*=\s*["\']?true/i', $tag ) ) {
+			return '';
+		}
+		$words = count( explode( ' ', $alt ) );
+		// One English word ("Screenshot", "IMG_2041.jpg") says nothing; languages without spaces are kept.
+		if ( 1 === $words && preg_match( '/^[\x20-\x7E]+$/', $alt ) ) {
+			return '';
+		}
+		if ( $words <= 3 && preg_match( '/\b(?:icon|logo|arrow|bullet|check ?mark|spacer|divider|separator|avatar|placeholder|image|img|dsc|screenshot)\b/i', $alt ) ) {
+			return '';
+		}
+		if ( preg_match( '/\.(?:png|jpe?g|gif|webp|svg|avif)$/i', $alt ) ) {
+			return '';
+		}
+		self::$images[ $alt ] = true;
+		return $alt;
+	}
+
+	/* ------------------------------------------------------------------
 	 * Pieces of the conversion
 	 * ---------------------------------------------------------------- */
 
@@ -289,6 +438,13 @@ class TextTwin_Converter {
 	public static function link_cb( $m ) {
 		$text = self::squash( self::strip( $m[2] ) );
 		$href = self::attr( $m[1], 'href' );
+		if ( preg_match( '/^\[Image: ([^\]]*+)\]$/', $text, $image ) ) {
+			// A picture that opens itself stays a picture; one that leads somewhere is a link with those words.
+			if ( '' === $href || preg_match( '#\.(?:png|jpe?g|gif|webp|svg|avif)(?:\?|$)#i', $href ) ) {
+				return ' ' . $text . ' ';
+			}
+			$text = $image[1];
+		}
 		if ( '' === $href || '#' === $href[0] || preg_match( '#^(?:javascript|data):#i', $href ) ) {
 			return $text;
 		}
@@ -409,10 +565,15 @@ class TextTwin_Converter {
 		if ( '' === trim( $html, self::WS ) ) {
 			return '';
 		}
-		$html = str_replace( "\x01", '', $html );
+		$html         = str_replace( array( "\x01", "\x02" ), '', $html );
+		self::$linked = array();
+		self::$code   = array();
+		self::$images = array();
 
 		// Code and page furniture that is never content (removed first: it is usually the bulk of a huge page).
 		$html = self::remove_comments( $html );
+		$html = self::keep_code( $html );
+		$html = self::keep_toggles( $html );
 		$html = self::remove_elements( $html, array( 'script', 'style', 'noscript', 'template', 'form', 'button', 'select', 'textarea', 'svg', 'nav' ) );
 		if ( strlen( $html ) > self::MAX_BYTES ) {
 			$html = substr( $html, 0, self::MAX_BYTES );
@@ -502,11 +663,31 @@ class TextTwin_Converter {
 		$html = self::re( '#<sup\b[^>]*+>\s*(?:TM|&trade;|&\#8482;|&\#x2122;|™)\s*</sup>#i', '™', $html );
 		$html = self::re( '#<sup\b[^>]*+>\s*(?:&reg;|&\#174;|®)\s*</sup>#i', '®', $html );
 
-		// Images are left out.
+		// An image leaves its description, when it has a real one.
+		$html = self::re_cb(
+			'#<img\b[^>]*+>#i',
+			function ( $m ) {
+				$alt = TextTwin_Converter::image_text( $m[0] );
+				return ( '' === $alt ) ? '' : ' [Image: ' . TextTwin_Converter::esc( $alt ) . '] ';
+			},
+			$html
+		);
+		$html = self::re( '#<(?:source|track|object|embed)\b[^>]*+>#i', '', $html );
+
+		// Short code inside a sentence.
 		if ( ! $degraded ) {
-			$html = self::re( '#<picture\b[^>]*+>' . self::inner( 'picture' ) . '</picture\s*>#i', '', $html );
+			$html = self::re_cb(
+				'#<code\b[^>]*+>' . self::inner( 'code' ) . '</code\s*>#i',
+				function ( $m ) {
+					$text = trim( TextTwin_Converter::strip( $m[1] ), TextTwin_Converter::WS );
+					if ( '' === $text || false !== strpos( $text, '`' ) || false !== strpos( $text, "\n" ) || preg_match( '#<(?:a|br)\b#i', $m[1] ) ) {
+						return $m[1];
+					}
+					return '`' . $text . '`';
+				},
+				$html
+			);
 		}
-		$html = self::re( '#<(?:img|source|track|object|embed)\b[^>]*+>#i', '', $html );
 
 		if ( $degraded ) {
 			// Broken markup: keep the words and line breaks, skip the formatting.
@@ -519,7 +700,11 @@ class TextTwin_Converter {
 		$html = $degraded ? $html : self::re_cb(
 			'#<h([1-6])\b[^>]*+>((?:[^<]++|<(?!/h\1\s*>))*+)</h\1\s*>#i',
 			function ( $m ) {
-				$text = trim( str_replace( '**', '', TextTwin_Converter::squash( TextTwin_Converter::strip( $m[2] ) ) ), TextTwin_Converter::WS );
+				$text = TextTwin_Converter::squash( TextTwin_Converter::strip( $m[2] ) );
+				// An icon beside a heading is not part of it; a heading that is only a picture is its description.
+				$bare = TextTwin_Converter::squash( TextTwin_Converter::re( '/\[Image: [^\]]*+\]/', '', $text ) );
+				$text = ( '' !== $bare ) ? $bare : TextTwin_Converter::re( '/\[Image: ([^\]]*+)\]/', '$1', $text );
+				$text = trim( str_replace( '**', '', $text ), TextTwin_Converter::WS );
 				if ( '' === $text ) {
 					return "\n\n";
 				}
@@ -575,7 +760,9 @@ class TextTwin_Converter {
 		$text = self::re( '/\*\*([ \t]+)\*\*/', '$1', $text );
 		$text = self::re( "/\n{3,}/", "\n\n", $text );
 		$text = self::re( '/^(\x01*(?:-|\d+\.) [^\n]*+)\n\n(?=\x01*(?:-|\d+\.) )/m', "$1\n", $text );
+		// A caption that only repeats the description of its image.
+		$text = self::re( '/^\[Image: ([^\]\n]++)\]\n\n(?=\1$)/m', '', $text );
 		$text = str_replace( "\x01", ' ', $text );
-		return trim( $text, self::WS );
+		return self::restore_code( trim( $text, self::WS ) );
 	}
 }
